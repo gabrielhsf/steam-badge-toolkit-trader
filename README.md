@@ -8,6 +8,10 @@ Script para a página de insígnias da Steam. Ele mostra quanto falta para o ní
 
 ## O que ele faz
 
+![Aba Próximo nível, com jogos de exemplo e o total da compra](docs/prints/nivel-pt.png)
+
+*Os jogos, cartas, bots e valores das imagens são fictícios.*
+
 - **Conta os sets prontos** e mostra, em cada insígnia, quantas cartas faltam.
 - **Calcula o próximo nível:** quanto XP falta e quantos sets são necessários.
 - **Escolhe os jogos mais baratos** para completar.
@@ -49,6 +53,9 @@ Se a tela não abrir, clique no ícone do Tampermonkey, escolha **Criar um novo 
 Se os sets prontos já bastarem, o painel avisa que não é preciso comprar nada.
 
 ### Trocar repetidas
+
+![Aba Trocar repetidas, com trocas encontradas em bots de exemplo](docs/prints/trocas-pt.png)
+
 Se você só quer trocar, abra a aba **Trocar repetidas**: ela não pede nível nem compra.
 
 1. Clique em **Buscar nos bots do ASF STM**. O painel lê as suas cartas e procura trocas por cartas que faltam no mesmo jogo. Cada busca consulta até 8 jogos em 25 bots, e dá para parar.
@@ -63,6 +70,9 @@ Para trocar e subir de nível, calcule os preços na aba **Próximo nível** e c
 As cartas dos seus sets prontos nunca são oferecidas, e insígnias no nível máximo ficam de fora.
 
 ### Configurar
+
+![Configurações abertas pela engrenagem](docs/prints/config-pt.png)
+
 Clique na engrenagem, no alto do painel:
 
 - **Idioma:** automático, português ou inglês.
@@ -113,6 +123,8 @@ Precisa do Node.js 20.19, 22.12 ou 24 (ou mais novo).
 npm install
 npm test
 ```
+
+Para refazer as imagens deste guia, com o Google Chrome instalado: `node docs/prints/gerar.js`.
 
 As decisões do projeto estão em `docs/superpowers/specs`.
 

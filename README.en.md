@@ -10,6 +10,10 @@ A userscript for the Steam badges page. It shows how far you are from the level 
 
 ## What it does
 
+![Next level tab, with sample games and the purchase total](docs/prints/nivel-en.png)
+
+*The games, cards, bots and prices in the images are made up.*
+
 - **Counts complete sets** and shows how many cards each badge is missing.
 - **Works out your next level:** the XP you still need and how many sets that takes.
 - **Picks the cheapest games** to complete.
@@ -51,6 +55,9 @@ If that page doesn't open, click the Tampermonkey icon, choose **Create a new sc
 If your complete sets are enough, the panel tells you there is nothing to buy.
 
 ### Trade duplicates
+
+![Trade duplicates tab, with trades found on sample bots](docs/prints/trocas-en.png)
+
 If you only want to trade, open the **Trade duplicates** tab. It doesn't ask for a level or a purchase.
 
 1. Click **Scan ASF STM bots**. The panel reads your cards and looks for trades for cards you are missing in the same game. Each search checks up to 8 games on 25 bots, and you can stop it.
@@ -65,6 +72,9 @@ To trade and level up, calculate prices on the **Next level** tab and click **Fi
 Cards from your complete sets are never offered, and badges at the maximum level are left out.
 
 ### Settings
+
+![Settings opened from the gear icon](docs/prints/config-en.png)
+
 Click the gear at the top of the panel:
 
 - **Language:** automatic, Portuguese or English.
@@ -114,6 +124,8 @@ Requires Node.js 20.19, 22.12 or 24 (or newer).
 npm install
 npm test
 ```
+
+To rebuild the images in this guide, with Google Chrome installed: `node docs/prints/gerar.js`.
 
 Design decisions are in `docs/superpowers/specs`, in Portuguese.
 

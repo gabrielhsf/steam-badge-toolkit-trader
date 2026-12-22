@@ -1,0 +1,80 @@
+// Gera os prints do README com dados inventados: node docs/prints/gerar.js
+// Abre o script numa página simulada, sem acessar a Steam. Precisa do Google Chrome.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const SCRIPT = fs.readFileSync(path.join(__dirname, '../../steam-badge-toolkit-trader.user.js'), 'utf8');
+const WIDTH = 980;
+
+// Roda dentro da página simulada.
+function fake(lang, shot) {
+  const pt = lang === 'pt';
+  const colors = ['#3b82a0', '#7a5ea8', '#a8683b', '#4f8a5b', '#a04a5e', '#8a7f3b'];
+  const img = (g, i) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 40"><rect width="34" height="40" fill="${colors[(g + i) % 6]}"/><circle cx="17" cy="16" r="8" fill="#fff" opacity=".25"/><text x="17" y="21" font-family="Arial" font-size="13" fill="#fff" text-anchor="middle">${i + 1}</text></svg>`)}`;
+  // id: [cópias de cada carta, preço em centavos]
+  const games = { 101: [[1, 1, 1, 1, 1], 30], 102: [[3, 1, 0, 1, 2], 18], 103: [[1, 1, 1, 0, 1, 2], 22], 104: [[0, 4, 1, 1, 0], 35], 105: [[2, 0, 1, 1, 1, 1], 41] };
+  const letter = (id) => String.fromCharCode(id - 36);
+  const name = (id) => `${pt ? 'Jogo' : 'Game'} ${letter(id)}`;
+  const card = (i) => `${pt ? 'Carta' : 'Card'} ${i + 1}`;
+  const hash = (id, i) => `${id}-${card(i)}`;
+  const bots = { '76561197960265729': { 102: [0, 1, 5, 1, 1] }, '76561197960265730': { 103: [1, 1, 1, 4, 1, 0], 105: [0, 6, 1, 1, 1, 1] }, '76561197960265731': { 104: [3, 0, 1, 1, 3] } };
+  const store = { sbc_lang: lang, sbc_tab: shot === 'nivel' ? 'level' : 'trades' };
+  window.GM_getValue = (k) => store[k];
+  window.GM_setValue = (k, v) => { store[k] = v; };
+  window.GM_xmlhttpRequest = (o) => o.onload({ status: 200, responseText: JSON.stringify({ Result: Object.keys(bots).map((id, i) => (
+    { SteamIDText: id, TradeToken: 'x', Nickname: `${pt ? 'Bot de exemplo' : 'Example bot'} ${i + 1}`, MatchEverything: true, MatchableTypes: [5], TotalInventoryCount: 50000, TotalItemsCount: 9 - i })) }) });
+  window.fetch = async (u) => {
+    const url = new URL(u);
+    const ok = (v) => ({ ok: true, status: 200, text: async () => (typeof v === 'string' ? v : JSON.stringify(v)) });
+    const own = url.pathname.match(/ajaxgetbadgeinfo\/(\d+)/);
+    if (own) return ok({ eresult: 1, badgedata: { level: 0, bMaxed: false, rgCards: games[own[1]][0].map((owned, i) => (
+      { title: card(i), owned, markethash: hash(own[1], i), imgurl: img(+own[1], i) })) } });
+    const bot = url.pathname.match(/profiles\/(\d+)\/gamecards\/(\d+)/);
+    if (bot) return ok((bots[bot[1]][bot[2]] || games[bot[2]][0].map(() => 0)).map((q, i) =>
+      `<div class="badge_card_set_card ${q ? 'owned' : 'unowned'}"><img class="gamecard" src=""><div class="badge_card_set_text badge_card_set_title">${q ? `<div class="badge_card_set_text_qty">(${q})</div>` : ''} ${card(i)}</div></div>`).join(''));
+    const price = (id, i) => games[id][1] + ((i * 7) % 5);
+    const [first, second] = JSON.parse(url.searchParams.get('qp'));
+    if (url.searchParams.get('q') === 'Search') {
+      const id = first.filters.Game[0].slice(4);
+      const all = games[id][0].map((_, i) => ({ strHash: hash(id, i), strMinSellSubtotal: `R$ 0,${price(id, i)}` }));
+      return ok({ data: { results: all, total_count: all.length } });
+    }
+    const [id, label] = second.split('-');
+    const cents = price(id, Number(label.split(' ')[1]) - 1);
+    return ok({ data: { success: true, data: { rgCompactSellOrders: [cents, 50], rgCompactBuyOrders: [cents - 3, 5], eCurrency: 7 } } });
+  };
+  const rows = Object.entries(games).map(([id, [cards]]) => `<div class="badge_row" hidden><a class="badge_row_overlay" href="https://steamcommunity.com/id/exemplo/gamecards/${id}/"></a><div class="badge_title">${name(id)}</div>${cards.map((q) => `<div class="badge_progress_card ${q ? 'owned' : ''}"></div>`).join('')}</div>`);
+  document.body.innerHTML = `<div id="global_actions" hidden><a class="user_avatar" href="https://steamcommunity.com/id/exemplo/"></a></div><a id="header_wallet_balance" hidden>${pt ? 'R$ 25,00' : '$25.00'}</a>
+    <div class="profile_xp_block"><div hidden><span class="friendPlayerLevelNum">24</span><span class="profile_xp_block_xp">XP 4,210</span></div></div>${rows.join('')}`;
+  const wait = async (fn) => { while (!fn()) await new Promise((r) => setTimeout(r, 50)); };
+  const $ = (q) => document.querySelector(q);
+  window.addEventListener('load', async () => {
+    await wait(() => $('#sbc_panel [data-tab]') && $('#sbc_counter_badge button'));
+    await new Promise((r) => setTimeout(r, 300));
+    if (shot === 'config') $('[data-act=settings]').click();
+    else {
+      $(shot === 'nivel' ? '[data-act=calc]' : '[data-act=trades]').click();
+      await wait(() => !$('[data-tab=level]').disabled && $('#sbc_panel table'));
+    }
+    document.title = `altura:${Math.ceil(document.documentElement.getBoundingClientRect().height)}`;
+  });
+}
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prints-'));
+for (const lang of ['pt', 'en'])
+  for (const shot of ['nivel', 'trocas', 'config']) {
+    const page = path.join(dir, `${lang}-${shot}.html`);
+    const safe = SCRIPT.replace(/<\/script/g, '<\\/script').replace(/<!--/g, '<\\!--');
+    fs.writeFileSync(page, `<!DOCTYPE html><html lang="${lang}"><meta charset="utf-8"><style>html{background:#1b2838}body{margin:0;padding:1px 16px;font-family:Arial,sans-serif}</style><body></body>
+      <script>(${fake})('${lang}','${shot}')</script><script>${safe}</script></html>`);
+    const chrome = (...args) => execFileSync(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${dir}/perfil`,
+      '--virtual-time-budget=60000', '--force-device-scale-factor=2', ...args, `file://${page}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000, maxBuffer: 1e8 });
+    const height = chrome('--dump-dom', `--window-size=${WIDTH},900`).match(/<title>altura:(\d+)/)?.[1];
+    if (!height) throw new Error(`${lang}-${shot}: a página não terminou`);
+    chrome(`--screenshot=${path.join(__dirname, `${shot}-${lang}.png`)}`, `--window-size=${WIDTH},${height}`);
+    console.log(`${shot}-${lang}.png ${WIDTH}x${height}`);
+  }
+fs.rmSync(dir, { recursive: true, force: true });
