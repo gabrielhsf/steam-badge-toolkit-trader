@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.11.1
+// @version      5.12.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.11.1';
+  const VERSION = '5.12.0';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const UPDATE_TTL_MS = 60 * 60 * 1000;
   const LANG_KEY = 'sbc_lang';
@@ -2201,7 +2201,7 @@
       const label = p.missingSets
         ? L('Abrir compra na Steam', 'Open purchase on Steam')
         : `${st.mode === 'order'
-          ? L(`Criar ordens para o nível ${st.target}`, `Place orders for level ${st.target}`)
+          ? L(`Fazer ofertas para o nível ${st.target}`, `Make offers for level ${st.target}`)
           : rest ? L(`Comprar o restante para o nível ${st.target}`, `Buy the rest for level ${st.target}`) : L(`Comprar para o nível ${st.target}`, `Buy for level ${st.target}`)}: ${money(p.total)}`;
       return `<button class="sbc-main" data-act="buy">${label}</button>${st.links
         .map((u, i) => `<a href="${escapeHtml(u)}" target="_blank">${L('Parte', 'Part')} ${i + 1} ${L('de', 'of')} ${st.links.length}</a>`).join(' ')}
@@ -2657,7 +2657,7 @@
       if (!st.calculated && !early) return '';
       let html = `<p>${ready} ${L('Sets novos a completar:', 'New sets to complete:')} <b>${toBuy}</b>.</p>`;
       if (p.picks.length) {
-        html += `<table><tr><th>${L('Jogo', 'Game')}</th><th>Sets</th><th>${L('Cartas a comprar', 'Cards to buy')}</th><th class="sbc-num">${st.mode === 'now' ? L('Comprar agora', 'Buy now') : L('Criar ordem', 'Place an order')}</th><th></th></tr>`;
+        html += `<table><tr><th>${L('Jogo', 'Game')}</th><th>Sets</th><th>${L('Cartas a comprar', 'Cards to buy')}</th><th class="sbc-num">${st.mode === 'now' ? L('Comprar agora', 'Buy now') : L('Fazer oferta', 'Make an offer')}</th><th></th></tr>`;
         p.picks.forEach(({ badge, sets, items, cost, waiting }) => {
           const id = escapeHtml(badge.id);
           const open = st.open.has(badge.id);
@@ -2749,7 +2749,7 @@
           <div class="sbc-stat"><span>${L('A completar', 'To complete')}</span><strong>${toBuy} ${toBuy === 1 ? 'set' : 'sets'}</strong></div>
         </div>
         <div class="sbc-controls">
-          ${seg('sbc_mode', L('Como comprar', 'How to buy'), [['now', st.mode === 'now', L('Pelo menor preço', 'Lowest price'), L('Compra na hora, pelo menor preço à venda agora no mercado da Steam.', 'Buys right away, at the lowest price now listed on the Steam market.')], ['order', st.mode === 'order', L('Criar ordem', 'Place an order'), L('Oferece um centavo a mais que a maior ordem de compra atual, sem passar do menor preço à venda. Costuma sair mais barato, mas depende de alguém vender.', 'Offers 0.01 more than the highest current buy order, never above the lowest listing. Usually cheaper, but someone has to sell to you.')]])}
+          ${seg('sbc_mode', L('Como comprar', 'How to buy'), [['now', st.mode === 'now', L('Comprar agora', 'Buy now'), L('Compra na hora, pelo menor preço à venda agora no mercado da Steam.', 'Buys right away, at the lowest price now listed on the Steam market.')], ['order', st.mode === 'order', L('Fazer oferta', 'Make an offer'), L('Cria uma ordem de compra um centavo acima da maior atual, sem passar do menor preço à venda. Costuma sair mais barato, mas depende de alguém vender.', 'Places a buy order 0.01 above the highest current one, never above the lowest listing. Usually cheaper, but someone has to sell to you.')]])}
           <label class="sbc-check"><input type="checkbox" name="sbc_ready" ${st.useReady ? 'checked' : ''} ${off || (readyTotal ? '' : 'disabled')}> ${L('Usar meus sets prontos', 'Use my complete sets')} (${readyTotal})</label>
           <span class="sbc-busy sbc-muted">${st.hidden ? '' : escapeHtml(st.busy)}</span>
           ${st.hidden ? `<button class="sbc-calc" data-act="reveal">${L(`Ver preços para o nível ${st.target}`, `See prices for level ${st.target}`)}</button>`

@@ -49,8 +49,8 @@ If that page doesn't open, click the Tampermonkey icon, choose **Create a new sc
 1. Set the level you want in **Target level**.
 2. Keep **Use my complete sets** checked to use the sets you already have. Uncheck it to complete new sets only.
 3. Under **How to buy**, choose:
-   - **Lowest price**: buys right away at the lowest listing.
-   - **Place an order**: offers 0.01 more than the highest current order. It is usually cheaper, but someone has to sell to you. You can change the amount under **see prices**.
+   - **Buy now**: buys right away at the lowest listing.
+   - **Make an offer**: places a buy order 0.01 above the highest current one. It is usually cheaper, but someone has to sell to you. You can change the amount under **see prices**.
 4. Click **See prices for level**. If the automatic search is off, the button is **Calculate prices**.
 
 When the page opens, the panel looks for next level prices in the background, without changing the screen. Click **See prices for level** whenever you want to see the amount and the cards. If the search is not over yet, it shows what it has found and keeps looking for cheaper options. You can change the level or switch tabs without waiting. To search only when you ask, turn the option off under the gear icon.
@@ -121,7 +121,7 @@ Click the gear at the top of the panel. The options open in a window; close it w
 - **Ignored bots:** they are left out of the next searches, even if they are in My bots. Click **ignore bot** next to a trade that was found, or paste a profile link, a trade link or a SteamID64 in the window, one per line. To undo it, click **stop ignoring**.
 
 ### Buy what is missing
-1. Click **Buy for level**, or **Buy the rest** if there are trades, or **Place orders** if you chose that option. Each Steam page takes up to 100 different cards; above that, the panel splits it into parts.
+1. Click **Buy for level**, or **Buy the rest** if there are trades, or **Make offers** if you chose that option. Each Steam page takes up to 100 different cards; above that, the panel splits it into parts.
 2. Check the cards, quantities, prices and total.
 3. Confirm the purchase on Steam's page.
 
@@ -161,7 +161,7 @@ Open the [install link](https://raw.githubusercontent.com/gabrielhsf/steam-badge
 ## Good to know
 
 - **Risk:** Steam's agreement forbids scripts and automation. The script confirms nothing for you, but the risk to your account is not zero.
-- **Prices:** they are the ones at the time of the calculation and may change before you buy. "About" means an estimated price, in "Place an order". Check the values on the Steam page before buying or selling.
+- **Prices:** they are the ones at the time of the calculation and may change before you buy. "About" means an estimated price, in "Make an offer". Check the values on the Steam page before buying or selling.
 - **Games checked:** all your incomplete badges are considered, plus the 300 cheapest sets outside your list. The check starts with the ones likely to cost less and stops when the rest should not be cheaper.
 - **Price list:** the reading order and the games outside your list come from [Steam Card Exchange](https://www.steamcardexchange.net/), which may be a few hours behind. The price used in the plan is always read from Steam. The list is kept for 12 hours; if it fails, the calculation uses only your badges.
 - **Privacy:** the script never asks for your password or Steam API key. The public bot list comes from `asf.justarchi.net`, requested without your cookies. The Steam Card Exchange price list is read the same way.

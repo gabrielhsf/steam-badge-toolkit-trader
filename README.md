@@ -47,8 +47,8 @@ Se a tela não abrir, clique no ícone do Tampermonkey, escolha **Criar um novo 
 1. Escolha o nível desejado.
 2. Deixe marcada a caixinha **Usar meus sets prontos** para aproveitar os sets que você já tem. Desmarque para completar só sets novos.
 3. Em "Como comprar", escolha:
-   - **Pelo menor preço:** compra na hora, pelo menor valor à venda.
-   - **Criar ordem:** oferece R$ 0,01 a mais que a maior ordem atual. Costuma sair mais barato, mas depende de alguém vender. O valor pode ser mudado em "ver preços".
+   - **Comprar agora:** compra na hora, pelo menor valor à venda.
+   - **Fazer oferta:** cria uma ordem de compra R$ 0,01 acima da maior atual. Costuma sair mais barato, mas depende de alguém vender. O valor pode ser mudado em "ver preços".
 4. Clique em **Ver preços para o nível**. Se a busca automática estiver desligada, o botão é **Calcular preços**.
 
 Ao abrir a página, o painel busca os preços do próximo nível em segundo plano, sem mudar a tela. Clique em **Ver preços para o nível** quando quiser ver o valor e as cartas. Se a busca ainda não tiver acabado, ele mostra o que já achou e continua atrás de opções mais baratas. Você pode mudar o nível ou trocar de aba sem esperar. Para buscar só quando pedir, desligue a opção na engrenagem.
@@ -119,7 +119,7 @@ Clique na engrenagem, no alto do painel. As opções abrem em uma janela, e voc�
 - **Bots ignorados:** ficam fora das próximas buscas, mesmo que estejam em Meus bots. Clique em **ignorar bot** ao lado de uma troca encontrada ou cole na janela o link do perfil, o link de troca ou o SteamID64, um por linha. Para desfazer, clique em **deixar de ignorar**.
 
 ### Comprar o que falta
-1. Clique em **Comprar para o nível** (ou **Comprar o restante**, se houver trocas; ou **Criar ordens**, se escolheu essa opção). Cada página da Steam aceita até 100 cartas diferentes; acima disso, o painel divide em partes.
+1. Clique em **Comprar para o nível** (ou **Comprar o restante**, se houver trocas; ou **Fazer ofertas**, se escolheu essa opção). Cada página da Steam aceita até 100 cartas diferentes; acima disso, o painel divide em partes.
 2. Confira cartas, quantidades, preços e total.
 3. Confirme a compra na página da Steam.
 
@@ -159,7 +159,7 @@ Abra de novo o [link de instalação](https://raw.githubusercontent.com/gabrielh
 ## Bom saber
 
 - **Risco:** o contrato da Steam proíbe scripts e automação. O script não confirma nada por você, mas o risco para a conta não é zero.
-- **Preços:** valem no momento do cálculo e podem mudar até a compra. "Cerca de" indica preço estimado, em "Criar ordem". Confira os valores na página da Steam antes de comprar ou vender.
+- **Preços:** valem no momento do cálculo e podem mudar até a compra. "Cerca de" indica preço estimado, em "Fazer oferta". Confira os valores na página da Steam antes de comprar ou vender.
 - **Jogos analisados:** todas as suas insígnias incompletas são consideradas, e também os 300 sets mais baratos de fora da sua lista. A leitura começa pelos que devem custar menos e para quando os restantes não devem sair mais baratos.
 - **Lista de preços:** a ordem de leitura e os jogos de fora vêm do [Steam Card Exchange](https://www.steamcardexchange.net/), que pode estar algumas horas atrasado. O preço usado no plano é sempre lido na Steam. A lista fica guardada por 12 horas; se ela falhar, o cálculo usa só as suas insígnias.
 - **Privacidade:** o script não pede senha nem chave da Steam. A lista pública de bots vem de `asf.justarchi.net`, consultada sem os seus cookies. A lista de preços do Steam Card Exchange é lida do mesmo jeito.

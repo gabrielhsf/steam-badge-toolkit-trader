@@ -263,7 +263,7 @@ test('preços: 1 unidade usa a menor venda da busca, sem outra consulta', async 
   assert.match([...a.d.querySelectorAll('.sbc-chip')].map((c) => c.textContent).join('|'), /mais um por R\$ 0,90/);
   const hint = (mode) => a.d.querySelector(`input[name=sbc_mode][value=${mode}]`).closest('label').title;
   assert.match(hint('now'), /na hora, pelo menor preço à venda/);
-  assert.match(hint('order'), /maior ordem de compra atual/);
+  assert.match(hint('order'), /ordem de compra um centavo acima da maior/);
   // Para criar ordem, confirma antes de mostrar.
   a.pick('input[name=sbc_mode][value="order"]');
   await new Promise((r) => setTimeout(r, 80));
