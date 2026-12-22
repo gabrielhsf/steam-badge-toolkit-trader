@@ -74,3 +74,4 @@ Mostrar quanto falta para o nível desejado e o jeito mais barato de chegar lá,
 - Qualquer ação da pessoa interrompe o cálculo automático. Depois de um limite da Steam, ele espera 10 minutos.
 - Preços ficam guardados por 10 minutos entre recargas. As cartas da pessoa são sempre relidas, para não repetir uma compra.
 - **Limite da Steam, verificado em 22/12/2026:** 100 cartas diferentes por página de compra; com 101 ela recusa. Na venda, uma lista de 134 também foi recusada, e usamos o mesmo teto.
+- **Busca discreta (ajuste posterior):** a busca automática roda sem mudar a tela, porque os contadores davam impressão de página travada. O painel mostra só "Ver preços para o nível N", e o resto aparece depois do clique.

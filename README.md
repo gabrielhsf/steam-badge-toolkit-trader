@@ -45,13 +45,13 @@ Se a tela não abrir, clique no ícone do Tampermonkey, escolha **Criar um novo 
 
 ### Calcular o próximo nível
 1. Escolha o nível desejado.
-2. Em "Para fechar o nível", escolha entre usar os sets prontos ou completar sets novos.
+2. Deixe marcada a caixinha **Usar meus sets prontos** para aproveitar os sets que você já tem. Desmarque para completar só sets novos.
 3. Em "Como comprar", escolha:
    - **Pelo menor preço:** compra na hora, pelo menor valor à venda.
    - **Criar ordem:** oferece R$ 0,01 a mais que a maior ordem atual. Costuma sair mais barato, mas depende de alguém vender. O valor pode ser mudado em "ver preços".
-4. Clique em **Calcular preços**.
+4. Clique em **Ver preços para o nível**. Se a busca automática estiver desligada, o botão é **Calcular preços**.
 
-Ao abrir a página, o painel já calcula o próximo nível sozinho. Assim que houver um plano completo, aparece **Comprar para o nível**, com o valor, e a busca por opções mais baratas continua. Você pode mudar o nível ou trocar de aba sem esperar. Para calcular só quando pedir, desligue a opção na engrenagem.
+Ao abrir a página, o painel busca os preços do próximo nível em segundo plano, sem mudar a tela. Clique em **Ver preços para o nível** quando quiser ver o valor e as cartas. Se a busca ainda não tiver acabado, ele mostra o que já achou e continua atrás de opções mais baratas. Você pode mudar o nível ou trocar de aba sem esperar. Para buscar só quando pedir, desligue a opção na engrenagem.
 
 Se os sets prontos já bastarem, o painel avisa que não é preciso comprar nada.
 
@@ -113,7 +113,7 @@ Clique na engrenagem, no alto do painel. As opções abrem em uma janela, e voc�
 - **Idioma:** automático, português ou inglês.
 - **Bots por busca:** 25, 50 ou 100. Com mais bots, a busca demora mais, e a Steam pode limitar as consultas.
 - **Esconder trocas em que eu dou cartas de maior valor.**
-- **Calcular o próximo nível ao abrir a página:** vem ligada. Os preços lidos ficam guardados por 10 minutos.
+- **Buscar os preços do próximo nível ao abrir a página:** vem ligada. Os preços lidos ficam guardados por 10 minutos.
 - **Incluir jogos que não tenho no cálculo do nível:** vem ligada.
 - **Meus bots:** sua lista de bots ou pessoas com quem prefere trocar cartas. Cole o link de troca de cada um, um por linha. A busca começa por eles e depois segue para a lista pública do ASF STM.
 - **Bots ignorados:** ficam fora das próximas buscas, mesmo que estejam em Meus bots. Clique em **ignorar bot** ao lado de uma troca encontrada ou cole na janela o link do perfil, o link de troca ou o SteamID64, um por linha. Para desfazer, clique em **deixar de ignorar**.
@@ -145,7 +145,7 @@ Dá para baixar em planilha (.csv), texto (.txt) ou .md, ou copiar como texto. N
 | A proposta parou no meio | Clique em "Continuar" para retomar de onde parou, ou escolha outro bot |
 | Uma carta aparece sem preço na venda | Não há anúncio dela no momento ou, na venda rápida, faltam ordens de compra. Digite um preço ou escolha a outra opção |
 | "Os valores escolhidos venceram" | Os preços na tela são os sugeridos pela Steam. Volte ao painel e abra a venda de novo |
-| A página de compra ou de venda mostra um erro de comunicação | É uma falha passageira da Steam. Recarregue a página |
+| A página de compra ou de venda mostra um erro de comunicação | É uma falha passageira da Steam. O script tenta abrir de novo até 3 vezes; se não resolver, espere um pouco e recarregue a página |
 | O bot recusou | Ele pode já não ter a carta. Clique em "não deu certo" e busque outro |
 
 ## Atualizar

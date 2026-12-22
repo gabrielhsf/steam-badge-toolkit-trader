@@ -136,8 +136,9 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
   const text = () => d.querySelector('#sbc_panel').textContent.replace(/\s+/g, ' ');
   const pick = (sel, value) => { const el = d.querySelector(sel); if (value !== undefined) el.value = value; else el.checked = true; el.dispatchEvent(new w.Event('change', { bubbles: true })); };
   const click = (sel) => d.querySelector(sel).click();
+  const uncheck = (sel) => { const el = d.querySelector(sel); el.checked = false; el.dispatchEvent(new w.Event('change', { bubbles: true })); };
   const calc = async () => { click('[data-act=calc]'); await until(() => !d.querySelector('[data-act=calc]').disabled); };
-  return { w, d, until, setReq, req: a_req, calls, opened, store, text, pick, click, calc };
+  return { w, d, until, setReq, req: a_req, calls, opened, store, text, pick, click, uncheck, calc };
 }
 
 test('painel: usa o set pronto e compra só o mais barato', async () => {
@@ -162,7 +163,7 @@ test('painel: usa o set pronto e compra só o mais barato', async () => {
 
 test('painel: completar novos guarda os prontos; ordem editável e jogo removido', async () => {
   const a = await app();
-  a.pick('input[name=sbc_ready][value="0"]');
+  a.uncheck('input[name=sbc_ready]');
   await a.calc();
   assert.match(a.text(), /prontos usados: 0 de 1.*novos a completar: 2/);
   assert.match(a.text(), /Total: R\$ 1,05/); // D 0,25 + A e B 0,80
@@ -296,7 +297,7 @@ test('painel em inglês não deixa texto em português e troca na hora', async (
   };
   assert.match(a.text(), /Next level.*Trade duplicates/);
   assert.doesNotMatch(clean(), leftovers);
-  a.pick('input[name=sbc_ready][value="0"]');
+  a.uncheck('input[name=sbc_ready]');
   await a.calc();
   assert.match(a.text(), /New sets to complete/);
   assert.doesNotMatch(clean(), leftovers);
@@ -643,7 +644,7 @@ const SETS = [[['900', 'De fora &amp; barato'], 2, '$0.10', 1, 1], [['901', 'Sem
 test('jogos de fora da lista entram quando são mais baratos, e a opção desliga', async () => {
   const a = await app({ sets: SETS, book: { '900-F': 5, '900-G': 6 } });
   assert.equal(a.setReq.length, 0, 'não baixa a lista sem pedido');
-  a.pick('input[name=sbc_ready][value="0"]');
+  a.uncheck('input[name=sbc_ready]');
   await a.calc();
   assert.equal(a.setReq.length, 1);
   assert.equal(a.setReq[0].anonymous, true, 'a lista vai sem cookies');
@@ -679,6 +680,12 @@ const calm = (a) => a.until(() => !a.d.querySelector('.sbc-busy')?.textContent);
 
 test('ao abrir: calcula sozinho e libera a compra em um clique', async () => {
   const a = await app({ saved: AUTO });
+  await a.until(() => a.d.querySelector('[data-act=reveal]') && a.store.sbc_prices);
+  assert.match(a.d.querySelector('[data-act=reveal]').textContent, /Ver preços para o nível 77/);
+  assert.equal(a.d.querySelector('[data-act=buy]'), null);
+  assert.doesNotMatch(a.text(), /Buscando|Total/, 'a busca não mexe na tela');
+  assert.doesNotMatch([...a.d.querySelectorAll('.sbc-chip')].map((c) => c.textContent).join(), /R\$/);
+  a.click('[data-act=reveal]');
   await a.until(() => a.d.querySelector('[data-act=buy]'));
   await calm(a);
   assert.match(a.d.querySelector('[data-act=buy]').textContent, /Comprar para o nível 77: R\$ 0,25/);
@@ -688,6 +695,7 @@ test('ao abrir: calcula sozinho e libera a compra em um clique', async () => {
   const prices = (x) => x.calls.filter((u) => u.includes('/market/orderbook')).length;
   assert.ok(prices(a) > 0);
   const again = await app({ saved: { ...AUTO, sbc_prices: a.store.sbc_prices } });
+  again.click('[data-act=reveal]');
   await again.until(() => again.d.querySelector('[data-act=buy]'));
   await calm(again);
   assert.ok(prices(again) < prices(a), 'aproveita os preços lidos há pouco');
@@ -705,17 +713,15 @@ test('ao abrir: não calcula na aba de trocas, com sets suficientes ou logo apó
 test('cálculo automático cede a vez: trocar de aba e mudar o nível funcionam na hora', async () => {
   const many = Array.from({ length: 60 }, (_, i) => row(100 + i, `J${i}`, i < 30 ? 1 : 0, 2)).join('');
   const a = await app({ saved: AUTO, many });
-  await a.until(() => /Lendo|Consultando/.test(a.d.querySelector('.sbc-busy')?.textContent || ''));
+  assert.ok(a.d.querySelector('[data-act=reveal]'));
   assert.equal(a.d.querySelector('[data-tab=trades]').disabled, false);
   a.pick('[data-act=target]', '78');
-  await calm(a);
-  await a.until(() => a.d.querySelector('[data-act=target]')?.value === '78');
+  await a.until(() => a.d.querySelector('[data-act=calc]')?.disabled === false && a.d.querySelector('[data-act=target]').value === '78');
   assert.equal(a.d.querySelector('[data-act=buy]'), null, 'o plano antigo não vale para o novo nível');
   await a.calc();
   assert.match(a.d.querySelector('[data-act=buy]').textContent, /nível 78/);
 
   const b = await app({ saved: AUTO, many });
-  await b.until(() => b.d.querySelector('.sbc-busy')?.textContent);
   b.click('[data-tab=trades]');
   await b.until(() => b.store.sbc_tab === 'trades');
   assert.match(b.text(), /Buscar nos bots do ASF STM/);
@@ -725,6 +731,8 @@ test('compra liberada antes do fim abre o plano mostrado e encerra a busca', asy
   // Os primeiros jogos são caros, e o preço baixo de uma carta mantém a busca aberta.
   const many = Array.from({ length: 60 }, (_, i) => row(100 + i, `J${i}`, i < 30 ? 1 : 0, 2)).join('');
   const a = await app({ saved: AUTO, many, book: { '20-D': 95, '30-E': 97, '100-Y': 10, '101-Y': 90 } , xp: '33,439' });
+  a.click('[data-act=reveal]');
+  assert.match(a.text(), /Buscando os melhores preços/);
   const el = await a.until(() => a.d.querySelector('[data-act=buy]'));
   const total = el.textContent.match(/R\$ ([\d,]+)/)[1];
   el.click();
@@ -748,4 +756,23 @@ test('compra: até 100 cartas diferentes vão em um link só', () => {
   const items = (n) => Array.from({ length: n }, (_, i) => ({ hash: `1-${i}`, qty: 1 }));
   assert.equal(s.buildMultibuyUrls(items(100), 't').length, 1);
   assert.equal(s.buildMultibuyUrls(items(101), 't').length, 2);
+});
+
+test('página de compra com falha da Steam: tenta de novo até 3 vezes', async () => {
+  const open = async (tries) => {
+    const { window: w } = new JSDOM('<div id="mainContents"><h3>Erro</h3></div>', { url: 'https://steamcommunity.com/market/multibuy?sbc=tk', runScripts: 'outside-only', virtualConsole: new (require('jsdom').VirtualConsole)() });
+    w.GM_getValue = (k) => ({ sbc_lang: 'pt' })[k];
+    w.GM_setValue = () => {};
+    if (tries) w.sessionStorage.setItem('sbc_retry_tk', tries);
+    w.setTimeout = ((orig) => (fn) => orig(fn, 0))(w.setTimeout.bind(w));
+    w.eval(fs.readFileSync(FILE, 'utf8'));
+    await new Promise((r) => setTimeout(r, 40));
+    return [w.document.body.textContent, w.sessionStorage.getItem('sbc_retry_tk')];
+  };
+  const [first, count] = await open(0);
+  assert.match(first, /Tentando de novo \(1 de 3\)/);
+  assert.equal(count, '1');
+  const [last, same] = await open(3);
+  assert.match(last, /Espere um pouco e recarregue/);
+  assert.equal(same, '3');
 });
