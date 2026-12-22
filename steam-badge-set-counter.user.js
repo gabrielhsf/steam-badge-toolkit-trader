@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Set Counter
 // @namespace    http://tampermonkey.net/
-// @version      4.1.0
+// @version      4.1.1
 // @description  Conta sets completos, calcula o próximo nível e prepara trocas e compras das cartas faltantes na página da Steam
 // @author       You
 // @match        https://steamcommunity.com/id/*/badges*
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '4.1.0';
+  const VERSION = '4.1.1';
   const XP_PER_SET = 100;
   const MAX_LEVEL = 5;
   const MAX_LEVEL_FOIL = 1;
@@ -644,6 +644,10 @@
     return qty;
   }
 
+  // Valor somado de um lado da troca; nulo se faltar o preço de alguma carta.
+  const sideValue = (cards) =>
+    cards.length && cards.every((c) => c.value > 0) ? cards.reduce((total, c) => total + c.value, 0) : null;
+
   const newToken = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
   async function marketQuery(route, action, ...params) {
@@ -1117,6 +1121,8 @@
     #sbc_panel button:hover{background:#316282}
     #sbc_panel button:focus-visible{outline:2px solid #66c0f4}
     #sbc_panel button:disabled{opacity:.5;cursor:default}
+    #sbc_panel .sbc-busy{order:9;flex-basis:100%}
+    #sbc_panel .sbc-busy:empty{display:none}
     #sbc_panel button.sbc-calc{background:#4c8bc0;margin-left:auto;padding:8px 28px}
     #sbc_panel button.sbc-main{background:#588a18;color:#eaf7c4;padding:9px 20px}
     #sbc_panel button.sbc-link{background:none;color:#7ab3d4;padding:0;text-decoration:underline}
@@ -1356,7 +1362,9 @@
             const swaps = planSwaps({ badge: t.badge, sets: t.sets, theirQty, anyCard: bot.any });
             const side = async (index) => {
               const card = details.get(t.badge.id).cards[index];
-              return { index, name: card.name, img: card.img, hash: await resolveHash(card, t.badge) };
+              const hash = await resolveHash(card, t.badge);
+              const book = hash ? await loadBook(hash) : null;
+              return { index, name: card.name, img: card.img, hash, value: book && book.sell[0] ? book.sell[0][0] : null };
             };
             const out = [];
             for (const w of swaps)
@@ -1423,13 +1431,18 @@
         st.offers.forEach((o) => {
           const sent = o.status === 'sent';
           const games = [...new Set(o.swaps.map((w) => w.badgeName))].join(', ');
+          const give = o.swaps.map((w) => w.give);
+          const get = o.swaps.map((w) => w.get);
+          const [out, into] = [sideValue(give), sideValue(get)];
+          const cell = (cards, value) => `<td>${thumbs(cards)}<span class="sbc-muted">${value ? money(value) : 'sem preço'}</span></td>`;
           html += `<tr><td><a href="https://steamcommunity.com/profiles/${escapeHtml(o.botId)}" target="_blank">${escapeHtml(o.botName)}</a></td>
-            <td>${escapeHtml(games)}</td><td>${thumbs(o.swaps.map((w) => w.give))}</td><td>${thumbs(o.swaps.map((w) => w.get))}</td>
+            <td>${escapeHtml(games)}</td>${cell(give, out)}${cell(get, into)}
             <td class="sbc-num"><button data-offer="${o.id}">${sent ? 'Abrir de novo' : 'Abrir proposta'}</button>
               <button class="sbc-link" data-drop="${o.id}">${sent ? 'não deu certo' : 'remover'}</button>
-              <button class="sbc-link" data-ignore="${o.id}">ignorar bot</button></td></tr>`;
+              <button class="sbc-link" data-ignore="${o.id}">ignorar bot</button>
+              ${out && into && out > into ? `<div class="sbc-warn">Você daria ${money(out - into)} a mais em cartas.</div>` : ''}</td></tr>`;
         });
-        html += '</table><p class="sbc-muted">As cartas destas trocas não entram na compra. O bot pode recusar: nesse caso, clique em "não deu certo" para a carta voltar à lista.</p>';
+        html += '</table><p class="sbc-muted">Valores pela menor venda no Mercado. As cartas destas trocas não entram na compra. O bot pode recusar: nesse caso, clique em "não deu certo" para a carta voltar à lista.</p>';
       }
       if (!st.calculated || setsToClose() <= 0) return html;
       const possible = sum(targets().map((t) => t.need - t.left));
@@ -1806,7 +1819,7 @@
       xpForLevel, setsForLevel, readySets, maxNewSets, cardsForNewSets, toBook, buyNowPrice,
       orderPrice, unitPrice, newSetCost, planSets, parseMoney, formatLike, buildMultibuyUrls,
       isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, scriptJson,
-      tradeSets, tradeTargets, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sortBots, parseTradeLinks, withFavorites,
+      tradeSets, tradeTargets, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, sortBots, parseTradeLinks, withFavorites,
       parseBadgeInfo, fillTrade,
     };
   } else if (location.pathname.startsWith('/market/multibuy')) runMultibuy();

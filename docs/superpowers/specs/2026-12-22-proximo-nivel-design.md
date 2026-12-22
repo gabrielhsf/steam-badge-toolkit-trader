@@ -48,4 +48,5 @@ Mostrar quanto falta para o nível desejado e o jeito mais barato de chegar lá,
 - O usuário envia a proposta na página da Steam; o script nunca envia.
 - Do `steam_trade_sender.py` vieram a leitura em partes com espera crescente, a retomada, o cache por bot e a lista de bots do usuário.
 - Medição de 22/12/2026, 38 bots e 3 jogos: a consulta por jogo leva cerca de 0,5 s em qualquer tamanho de bot, e os maiores têm mais cartas do set. Por isso os pequenos ficam por último.
-- Ainda não verificado: montagem da proposta com cartas dos dois lados na página real.
+- Verificado em 22/12/2026 na conta do usuário, pelo Tampermonkey: cálculo, busca de trocas e proposta montada com as cartas certas dos dois lados (inventário do bot lido em 7 partes, cerca de 9 s). A proposta não foi enviada no teste.
+- O painel mostra o valor dos dois lados e avisa quando o usuário daria mais do que recebe.

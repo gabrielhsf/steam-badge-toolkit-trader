@@ -145,3 +145,9 @@ test('quantidades do bot casadas pelo nome', () => {
   assert.deepEqual(s.alignQty(c(['a', 0], ['a', 0]), c(['a', 2], ['a', 1])), [2, 1]);
   assert.equal(s.alignQty(c(['a', 0]), c(['a', 1], ['b', 1])), null);
 });
+
+test('valor de um lado da troca', () => {
+  assert.equal(s.sideValue([{ value: 67 }, { value: 80 }]), 147);
+  assert.equal(s.sideValue([{ value: 67 }, { value: null }]), null);
+  assert.equal(s.sideValue([]), null);
+});
