@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.7.0
+// @version      5.8.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots e compras das cartas que faltam
 // @description:en  Shows complete sets, works out your next level and prepares bot trades and purchases of missing cards
 // @author       gabrielhsf
@@ -12,6 +12,7 @@
 // @match        https://steamcommunity.com/id/*/badges*
 // @match        https://steamcommunity.com/profiles/*/badges*
 // @match        https://steamcommunity.com/market/multibuy*
+// @match        https://steamcommunity.com/market/multisell*
 // @match        https://steamcommunity.com/tradeoffer/new/*
 // @connect      asf.justarchi.net
 // @grant        GM_getValue
@@ -24,7 +25,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.7.0';
+  const VERSION = '5.8.0';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const UPDATE_TTL_MS = 60 * 60 * 1000;
   const LANG_KEY = 'sbc_lang';
@@ -56,6 +57,7 @@
   const BOTS_TTL_MS = 10 * 60 * 1000;
   const BOTS_STEP = 25;
   const MAX_TRADE_GAMES = 8;
+  const MAX_SELL = 60; // cartas diferentes por venda
   const MAX_OPTIONS = 5; // outras opções de troca por jogo
   const BOT_CARDS_TTL_MS = 30 * 60 * 1000;
   const OFFER_TTL_MS = 14 * 24 * 60 * 60 * 1000;
@@ -175,7 +177,7 @@
         without.set(c, n);
       });
       const add = (list, count) => {
-        const cards = b.cards.map((c) => ({ name: c.name, qty: count(c) })).filter((c) => c.qty > 0);
+        const cards = b.cards.map((c) => ({ name: c.name, hash: c.hash, qty: count(c) })).filter((c) => c.qty > 0);
         if (!cards.length) return;
         const short = b.cards.map((c) => ({ n: Math.max(0, next - c.qty), ordered: c.order?.qty || 0 }));
         list.push({
@@ -434,6 +436,33 @@
     return sell === null ? buy + 1 : Math.min(buy + 1, sell);
   }
 
+  // Preço que casa `qty` cartas com as ordens de compra abertas, sem contar a da própria pessoa.
+  function quickPrice(book, qty, own) {
+    let available = 0;
+    for (const [price, count] of book?.buy || []) {
+      available += own && own.price === price ? Math.max(0, count - own.qty) : count;
+      if (available >= qty) return price;
+    }
+    return null;
+  }
+
+  // Quanto chega para quem vende: cada taxa incide sobre o valor recebido e tem um mínimo.
+  function receivedFrom(paid, { steam, game, min }) {
+    const total = (v) => v + Math.max(min, Math.floor(v * steam + 1e-9)) + Math.max(min, Math.floor(v * game + 1e-9));
+    let value = Math.min(paid, Math.ceil(paid / (1 + steam + game)) + 2);
+    while (value > 0 && total(value) > paid) value -= 1;
+    return Math.max(0, value);
+  }
+
+  function parseFees(html) {
+    const raw = html.match(/g_rgWalletInfo\s*=\s*(\{.*?\});/)?.[1];
+    if (!raw) return null;
+    const w = JSON.parse(raw);
+    const fees = { steam: Number(w.wallet_fee_percent), game: Number(w.wallet_publisher_fee_percent_default), min: Number(w.wallet_fee_minimum) };
+    const least = Number(w.wallet_market_minimum) || 1;
+    return Object.values(fees).every((n) => n >= 0) ? { ...fees, lowest: least + 2 * Math.max(fees.min, 0) } : null;
+  }
+
   function unitPrice(book, qty, mode, override, own) {
     if (mode !== 'order') return buyNowPrice(book, qty);
     const suggested = orderPrice(book, own);
@@ -531,16 +560,17 @@
 
   // ─── Compra ───────────────────────────────────────────────────────────────
 
-  function buildMultibuyUrls(items, token, perPage = ITEMS_PER_PURCHASE) {
+  const buildMultisellUrls = (items, token) => buildMultibuyUrls(items, token, ITEMS_PER_PURCHASE, 'multisell', { contextid: '6' });
+  function buildMultibuyUrls(items, token, perPage = ITEMS_PER_PURCHASE, page = 'multibuy', extra = {}) {
     const urls = [];
     for (let i = 0; i < items.length; i += perPage) {
-      const q = new URLSearchParams({ appid: '753' });
+      const q = new URLSearchParams({ appid: '753', ...extra });
       items.slice(i, i + perPage).forEach((it) => {
         q.append('items[]', it.hash);
         q.append('qty[]', String(it.qty));
       });
       q.append('sbc', token);
-      urls.push(`https://steamcommunity.com/market/multibuy?${q}`);
+      urls.push(`https://steamcommunity.com/market/${page}?${q}`);
     }
     return urls;
   }
@@ -891,17 +921,30 @@
     return { orders: parseOrders(items), partial: false };
   }
 
+  // Cópias que o Mercado aceita, pelo nome da carta.
+  function marketableCards(assets, descriptions) {
+    const byClass = new Map(descriptions.map((d) => [`${d.classid}_${d.instanceid}`, d]));
+    const out = {};
+    assets.forEach((a) => {
+      const d = byClass.get(`${a.classid}_${a.instanceid}`);
+      if (d?.marketable) out[d.market_hash_name] = (out[d.market_hash_name] || 0) + (Number(a.amount) || 1);
+    });
+    return out;
+  }
+
   // Lê as insígnias com cartas no inventário que não estão na lista, como as de nível máximo.
   async function loadExtras(rows, extras, onProgress) {
     const steamId = [...document.scripts].map((el) => el.textContent.match(/g_steamID\s*=\s*"(\d{17})"/)?.[1]).find(Boolean);
     const profileUrl = new URL(document.querySelector('#global_actions a.user_avatar').getAttribute('href'), location.href).href;
     if (!steamId) throw new Error('Conta não identificada');
     const descriptions = [];
+    const assets = [];
     for (let start = ''; start !== null; ) {
       const q = new URLSearchParams({ l: L('brazilian', 'english'), count: '2000', ...(start && { start_assetid: start }) });
       const data = JSON.parse(await request(`https://steamcommunity.com/inventory/${steamId}/753/6?${q}`, undefined, 30000));
       if (!data) throw new Error('Inventário não lido');
       descriptions.push(...(data.descriptions || []));
+      assets.push(...(data.assets || []));
       start = data.more_items && data.last_assetid && data.last_assetid !== start ? data.last_assetid : null;
       if (start) await sleep(FETCH_DELAY_MS * 3);
     }
@@ -913,6 +956,7 @@
       return !!d;
     }, onProgress);
     if (read.some((ok) => !ok)) throw new Error('Parte das insígnias não foi lida');
+    return marketableCards(assets, descriptions);
   }
 
   // Roda em lotes pequenos e para tudo se a Steam limitar as consultas.
@@ -1474,6 +1518,9 @@
     #sbc_panel .sbc-foot .sbc-main{margin-left:auto}
     #sbc_panel textarea{display:block;width:100%;background:#0e151d;color:#fff;border:1px solid #3d6480;border-radius:3px;padding:6px;margin-bottom:8px;font-size:12px}
     #sbc_panel .sbc-options{color:#8f98a0;padding-top:16px}
+    #sbc_panel .sbc-sellbar{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:flex-end;margin:8px 0}
+    #sbc_panel .sbc-sellbar p{flex:1 1 280px;margin:0}
+    #sbc_panel .sbc-sell td input[type=number]{width:52px;font-size:13px}
     #sbc_panel .sbc-side{margin-left:auto}
     #sbc_panel .sbc-side+.sbc-calc{margin-left:-8px}
     #sbc_panel .sbc-listhead{display:flex;align-items:center;gap:12px}
@@ -1757,6 +1804,9 @@
       summary: false,
       extrasError: false,
       openLists: new Set(),
+      sellable: {},
+      sell: null,
+      fees: null,
     };
     // Falha aqui não impede o resto: o painel avisa que as ordens ficaram de fora.
     const refreshOrders = async () => {
@@ -1988,9 +2038,10 @@
         if (!st.stop) {
           showBusy(L('Lendo o inventário...', 'Reading your inventory...'));
           st.extrasError = false;
-          await loadExtras(rows, extras).catch((e) => {
+          st.sellable = await loadExtras(rows, extras).catch((e) => {
             if (e instanceof BlockedError) throw e;
             st.extrasError = true;
+            return {};
           });
         }
       } catch (e) {
@@ -2008,15 +2059,108 @@
 
     const summary = () => spareSummary(applyOrders([...loaded(), ...extras.values()], st.orders));
     const SHORT_LIST = 5;
+
+    // Cartas do grupo que dá para vender: fora as prometidas em propostas abertas e as que o Mercado não aceita.
+    const sellList = (key) => {
+      const promised = {};
+      sentOffers().forEach((o) => o.swaps.forEach((w) => (promised[w.give.hash] = (promised[w.give.hash] || 0) + 1)));
+      return summary()[key].flatMap((b) => b.cards.map((c) => ({
+        hash: c.hash, label: `${b.name} - ${c.name}`, qty: c.qty,
+        max: Math.min(c.qty, Math.max(0, (st.sellable[c.hash] || 0) - (promised[c.hash] || 0))),
+      })));
+    };
+    const sellRows = () => sellList(st.sell.key).filter((c) => c.max > 0).slice(0, MAX_SELL).map((c) => {
+      const pick = st.sell.picks[c.hash] || {};
+      const book = st.sell.books[c.hash];
+      const qty = Math.min(c.max, Math.max(1, pick.qty || c.max));
+      const floor = st.fees?.lowest || 1;
+      const auto = st.sell.mode === 'quick' ? quickPrice(book, qty, st.orders[c.hash]) : book?.sell[0]?.[0] ?? null;
+      const typed = pick.price > 0;
+      const price = typed ? Math.max(floor, pick.price) : auto === null || (st.sell.mode === 'quick' && auto < floor) ? null : Math.max(floor, auto);
+      const gets = price && st.fees ? receivedFrom(price, st.fees) : null;
+      return { ...c, qty, price, gets, on: !!pick.on && price !== null };
+    });
+
+    async function openSell(key) {
+      st.error = '';
+      st.stop = false;
+      st.searching = true;
+      st.links = [];
+      st.sell = { key, mode: 'now', picks: {}, books: {}, links: [] };
+      st.busy = L('Consultando preços...', 'Checking prices...');
+      render();
+      try {
+        const cards = sellList(key).filter((c) => c.max > 0).slice(0, MAX_SELL);
+        if (cards.length && !st.fees)
+          st.fees = await request(buildMultisellUrls([{ hash: cards[0].hash, qty: 1 }], 'x')[0].replace(/&sbc=x$/, '')).then(parseFees).catch((e) => {
+            if (e instanceof BlockedError) throw e;
+            return null;
+          });
+        await runBatches(cards, async (c) => {
+          if (!st.stop) st.sell.books[c.hash] = await loadBook(c.hash);
+        }, (done, total) => showBusy(`${L('Consultando preços', 'Checking prices')}: ${done} ${L('de', 'of')} ${total}`));
+      } catch (e) {
+        st.error = e instanceof BlockedError
+          ? L('A Steam limitou as consultas. Espere alguns minutos e tente de novo; o que já foi lido fica guardado.', 'Steam limited the requests. Wait a few minutes and try again; what was already read is kept.')
+          : L('Não foi possível consultar a Steam. Tente de novo.', 'Could not reach Steam. Try again.');
+      }
+      st.searching = false;
+      st.busy = '';
+      render();
+    }
+
+    function sellHtml() {
+      const list = sellList(st.sell.key);
+      const blocked = sum(list.map((c) => c.qty - c.max));
+      const rest = list.filter((c) => c.max > 0).length - MAX_SELL;
+      const cards = sellRows();
+      const chosen = cards.filter((c) => c.on);
+      const total = sum(chosen.map((c) => c.qty * (c.gets || 0)));
+      const count = sum(chosen.map((c) => c.qty));
+      let html = `<div class="sbc-sell"><h3 class="sbc-listhead">${L('Vender cartas', 'Sell cards')} <button data-act="closesell">${L('Voltar à lista', 'Back to the list')}</button></h3>`;
+      if (st.sell.key === 'useful') html += `<p class="sbc-warn">${L('Estas repetidas ainda podem virar cartas que faltam. Vale tentar a troca com bots antes de vender.', 'These duplicates can still become cards you are missing. Try trading with bots before you sell.')}</p>`;
+      if (cards.length) {
+        html += `<div class="sbc-sellbar">${segHtml('sbc_sellmode', L('Preço', 'Price'), [['now', st.sell.mode === 'now', L('Menor venda atual', 'Lowest listing')], ['quick', st.sell.mode === 'quick', L('Venda rápida', 'Quick sell')]])}
+          <p class="sbc-muted">${st.sell.mode === 'quick'
+            ? L('Usa as ordens de compra abertas, contando a quantidade. Tende a vender na hora, por um valor menor.', 'Uses the open buy orders, counting the quantity. It tends to sell right away, for less.')
+            : L('Usa o preço da menor venda. Pode demorar até alguém comprar.', 'Uses the price of the lowest listing. It may take a while for someone to buy.')} ${L('Você pode digitar outro preço.', 'You can type another price.')}</p></div>
+          <table><tr><th><input type="checkbox" data-act="sellall" aria-label="${L('Selecionar todas', 'Select all')}" ${cards.some((c) => c.price !== null) && cards.every((c) => c.on || c.price === null) ? 'checked' : ''}></th><th>${L('Carta', 'Card')}</th><th>${L('Quantidade', 'Quantity')}</th><th>${L('Comprador paga', 'Buyer pays')}</th><th class="sbc-num">${L('Você recebe por carta', 'You receive per card')}</th></tr>`;
+        cards.forEach((c) => {
+          const h = escapeHtml(c.hash);
+          const label = escapeHtml(c.label);
+          html += `<tr><td><input type="checkbox" data-sellon="${h}" aria-label="${L('Vender', 'Sell')} ${label}" ${c.on ? 'checked' : ''} ${c.price === null ? 'disabled' : ''}></td>
+            <td><a href="https://steamcommunity.com/market/listings/753/${encodeURIComponent(c.hash)}" target="_blank">${label}</a></td>
+            <td><input type="number" data-sellqty="${h}" min="1" max="${c.max}" value="${c.qty}" aria-label="${L('Quantidade', 'Quantity')}: ${label}"> ${L('de', 'of')} ${c.max}</td>
+            <td><input type="text" data-sellprice="${h}" value="${c.price === null ? '' : (c.price / 100).toFixed(2).replace('.', L(',', '.'))}" aria-label="${L('Comprador paga', 'Buyer pays')}: ${label}">${c.price === null ? ` <span class="sbc-muted">${!st.sell.books[c.hash] ? L('preço não lido', 'price not read') : st.sell.mode === 'quick' ? L('sem ordens suficientes', 'not enough orders') : L('sem venda atual', 'no listing')}</span>` : ''}</td>
+            <td class="sbc-num">${c.gets === null ? L('veja na Steam', 'see on Steam') : money(c.gets)}</td></tr>`;
+        });
+        html += `</table><div class="sbc-foot"><b>${count} ${count === 1 ? L('carta', 'card') : L('cartas', 'cards')}${count && st.fees ? `, ${L('você recebe', 'you receive')} ${money(total)}` : ''}</b>
+          <button class="sbc-main" data-act="sell" ${count ? '' : 'disabled'}>${L('Abrir venda na Steam', 'Open sale on Steam')}</button>${st.sell.links
+            .map((u, i) => `<a href="${escapeHtml(u)}" target="_blank">${L('Parte', 'Part')} ${i + 1} ${L('de', 'of')} ${st.sell.links.length}</a>`).join(' ')}</div>
+          <p class="sbc-muted">${L('Valores já sem as taxas da Steam e do jogo, que pesam mais em carta barata. Nada é anunciado até você confirmar na página da Steam. Depois de vender, recarregue esta página.', 'Values already exclude the Steam and game fees, which weigh more on cheap cards. Nothing is listed until you confirm on the Steam page. After selling, reload this page.')}</p>`;
+      } else html += `<p>${L('Nenhuma carta deste grupo pode ser vendida agora.', 'No card in this group can be sold right now.')}</p>`;
+      if (blocked) html += `<p class="sbc-muted">${L(`Ficaram de fora ${blocked} carta(s) que o Mercado não aceita agora ou que estão em propostas de troca abertas.`, `Left out: ${blocked} card(s) that the Market does not accept right now or that are in open trade offers.`)}</p>`;
+      if (rest > 0) html += `<p class="sbc-muted">${L(`Mostrando as primeiras ${MAX_SELL} cartas. Outras ${rest} ficam para a próxima venda.`, `Showing the first ${MAX_SELL} cards. Another ${rest} are left for the next sale.`)}</p>`;
+      return `${html}</div>`;
+    }
+
+    function sell() {
+      const items = sellRows().filter((c) => c.on);
+      const token = newToken();
+      GM_setValue('sbc_selling', { token, at: Date.now(), items: Object.fromEntries(items.map((c) => [c.hash, { qty: c.qty, price: c.price }])) });
+      return buildMultisellUrls(items, token);
+    }
+
     function summaryHtml() {
       if (!st.summary) return '';
+      if (st.sell) return sellHtml();
       const group = (key, title, empty, status) => {
         const list = summary()[key];
         const total = sum(list.map((b) => b.copies));
         const all = st.openLists.has(key);
         const count = `${total} ${total === 1 ? L('carta', 'card') : L('cartas', 'cards')} ${L('em', 'in')} ${list.length} ${list.length === 1 ? L('jogo', 'game') : L('jogos', 'games')}`;
         if (!list.length) return `<h3>${title}</h3><p class="sbc-muted">${empty}</p>`;
-        return `<h3 class="sbc-listhead">${title}: ${count} <button data-copy="${key}">${L('Copiar lista', 'Copy list')}</button></h3>
+        return `<h3 class="sbc-listhead">${title}: ${count} <button data-copy="${key}">${L('Copiar lista', 'Copy list')}</button>${st.extrasError ? '' : ` <button data-sell="${key}">${L('Vender cartas', 'Sell cards')}</button>`}</h3>
           <table><tr><th>${L('Cartas', 'Cards')}</th><th>${L('Nível', 'Level')}</th><th>${L('Situação', 'Status')}</th></tr>${(all ? list : list.slice(0, SHORT_LIST)).map((b) => `<tr>
             <td>${cardLines([b]).map((l) => `<div>${escapeHtml(l)}</div>`).join('')}</td>
             <td><a href="${escapeHtml(b.pageUrl)}" target="_blank">${b.max ? `${b.level} ${L('de', 'of')} ${b.max}` : b.level}</a></td>
@@ -2399,6 +2543,17 @@
       } else if (t.name === 'sbc_ready') {
         st.useReady = t.value === '1';
         st.calculated = false;
+      } else if (t.name === 'sbc_sellmode') {
+        st.sell.mode = t.value;
+        Object.values(st.sell.picks).forEach((p) => delete p.price);
+      } else if (t.dataset.act === 'sellall') {
+        sellRows().forEach((c) => (st.sell.picks[c.hash] = { ...st.sell.picks[c.hash], on: t.checked }));
+      } else if (t.dataset.sellon || t.dataset.sellqty || t.dataset.sellprice) {
+        const hash = t.dataset.sellon || t.dataset.sellqty || t.dataset.sellprice;
+        const pick = (st.sell.picks[hash] = { ...st.sell.picks[hash] });
+        if (t.dataset.sellon) pick.on = t.checked;
+        else if (t.dataset.sellqty) pick.qty = parseInt(t.value, 10) || 0;
+        else pick.price = parseMoney(t.value) || 0;
       } else if (t.name === 'sbc_mode') st.mode = t.value;
       else if (t.dataset.price) {
         const cents = parseMoney(t.value);
@@ -2406,6 +2561,7 @@
         else delete st.overrides[t.dataset.price];
       }
       st.links = [];
+      if (st.sell) st.sell.links = [];
       // Sair do campo clicando num botão: redesenhar agora engoliria o clique.
       if (pointerDown) redrawPending = true;
       else render();
@@ -2414,7 +2570,7 @@
     root.addEventListener('click', (e) => {
       const t = e.target.closest('button');
       if (!t) return;
-      const { act, open, exclude, offer, drop, ignore, anyway, copy, list } = t.dataset;
+      const { act, open, exclude, offer, drop, ignore, anyway, copy, list, sell: sellKey } = t.dataset;
       if (offer) openOffer(offer);
       else if (drop || ignore) {
         const gone = st.offers.find((o) => o.id === (drop || ignore));
@@ -2441,6 +2597,17 @@
           () => (t.textContent = L('Lista copiada', 'List copied')),
           () => (t.textContent = L('Não foi possível copiar', 'Could not copy'))
         );
+      } else if (sellKey) openSell(sellKey);
+      else if (act === 'closesell') {
+        st.sell = null;
+        render();
+      } else if (act === 'sell') {
+        const urls = sell();
+        if (urls.length === 1) window.open(urls[0], '_blank');
+        else {
+          st.sell.links = urls;
+          render();
+        }
       } else if (act === 'summary') loadSummary();
       else if (act === 'trades') searchTrades();
       else if (act === 'stop') st.stop = true;
@@ -2521,6 +2688,51 @@
       : L(`Valores preenchidos em ${result.filled} de ${result.total} cartas. Confira quantidades, preços e total antes de confirmar.`, `Prices filled in for ${result.filled} of ${result.total} cards. Check quantities, prices and total before you confirm.`);
     const table = first.closest('table, form') || first.parentElement;
     table.before(note);
+  }
+
+  // ─── Página de venda múltipla ─────────────────────────────────────────────
+  // Só preenche os preços escolhidos no painel. Nunca cria os anúncios.
+
+  function fillMultisell(doc, pending, token, { now = Date.now(), touched = new Set() } = {}) {
+    if (!pending || !token || pending.token !== token || now - pending.at > PENDING_TTL_MS) return null;
+    const inputs = [...doc.querySelectorAll('input.market_multi_price_paid')];
+    let filled = 0;
+    inputs.forEach((input) => {
+      const link = doc.getElementById(input.id.replace(/_price_paid$/, '_name'))?.querySelector('a');
+      const hash = hashFromHref(link?.getAttribute('href'));
+      const item = hash && Object.hasOwn(pending.items, hash) ? pending.items[hash] : null;
+      if (!item) return;
+      filled += 1;
+      if (touched.has(input.id.replace(/_price_\w+$/, '')) || parseMoney(input.value) === item.price) return;
+      input.value = formatLike(input.value || 'R$ 0,00', item.price);
+      ['input', 'keyup', 'change', 'blur'].forEach((type) => input.dispatchEvent(new doc.defaultView.Event(type, { bubbles: true })));
+    });
+    return { filled, total: inputs.length };
+  }
+
+  async function runMultisell() {
+    const token = new URLSearchParams(location.search).get('sbc');
+    if (!token) return;
+    const first = await waitForElement('input.market_multi_price_paid');
+    if (!first) return;
+    // A Steam sugere o preço dela depois que a página abre: espera por ele e confere por alguns segundos.
+    for (let i = 0; i < 30 && !first.value; i++) await sleep(300);
+    const touched = new Set();
+    document.addEventListener('input', (e) => {
+      if (e.isTrusted && e.target.id) touched.add(e.target.id.replace(/_price_\w+$/, ''));
+    }, true);
+    const pending = GM_getValue('sbc_selling');
+    const result = fillMultisell(document, pending, token, { touched });
+    const note = document.createElement('div');
+    note.style.cssText = 'background:#16202d;border:1px solid #588a18;color:#c6d4df;padding:12px 16px;margin:12px 0;font-size:13px';
+    note.textContent = !result
+      ? L('Os valores escolhidos venceram, e os preços abaixo são os sugeridos pela Steam. Volte ao painel de insígnias e abra a venda de novo.', 'The chosen prices expired, and the prices below are the ones Steam suggests. Go back to the badges panel and open the sale again.')
+      : L(`Preços preenchidos em ${result.filled} de ${result.total} cartas. Confira quantidades, preços e o total que você recebe antes de confirmar.`, `Prices filled in for ${result.filled} of ${result.total} cards. Check quantities, prices and the total you receive before you confirm.`);
+    (first.closest('table, form') || first.parentElement).before(note);
+    for (let i = 0; result && i < 10; i++) {
+      await sleep(500);
+      fillMultisell(document, pending, token, { touched });
+    }
   }
 
   // ─── Página de proposta de troca ──────────────────────────────────────────
@@ -2687,10 +2899,11 @@
       xpForLevel, setsForLevel, readySets, maxNewSets, cardsForNewSets, toBook, buyNowPrice,
       orderPrice, unitPrice, newSetCost, planSets, parseMoney, formatLike, buildMultibuyUrls,
       isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, scriptJson,
-      cardsOnOrder, parseOrders, applyOrders, spareSummary, cardLines, inventoryGames, fitsOffers, arrangeOffers, tradeSets, tradeTargets, nextGroup, losesValue, canBeat, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, parseProfiles, isNewer, reportItems, reportText, reportCsv, withFavorites,
+      cardsOnOrder, parseOrders, applyOrders, spareSummary, cardLines, inventoryGames, quickPrice, receivedFrom, parseFees, marketableCards, buildMultisellUrls, fillMultisell, fitsOffers, arrangeOffers, tradeSets, tradeTargets, nextGroup, losesValue, canBeat, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, parseProfiles, isNewer, reportItems, reportText, reportCsv, withFavorites,
       parseBadgeInfo, fillTrade,
     };
   } else if (location.pathname.startsWith('/market/multibuy')) runMultibuy();
+  else if (location.pathname.startsWith('/market/multisell')) runMultisell();
   else if (location.pathname.startsWith('/tradeoffer/new')) runTrade();
   else runCounter();
 })();

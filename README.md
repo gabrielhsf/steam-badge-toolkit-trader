@@ -4,7 +4,7 @@
 
 Script para a página de insígnias da Steam. Ele mostra quanto falta para o nível que você quer e o caminho mais barato para chegar lá: usar os sets que você já tem, trocar cartas repetidas com bots ou comprar as que faltam. Se você não liga para o nível, use só a aba de trocas.
 
-**O script nunca compra nem envia trocas sozinho.** Ele prepara tudo, e você confere e confirma na página da Steam.
+**O script nunca compra, vende nem envia trocas sozinho.** Ele prepara tudo, e você confere e confirma na página da Steam.
 
 ## O que ele faz
 
@@ -17,6 +17,7 @@ Script para a página de insígnias da Steam. Ele mostra quanto falta para o ní
 - **Escolhe os jogos mais baratos** para completar.
 - **Troca repetidas com bots,** uma carta por outra do mesmo jogo, e mostra o valor dos dois lados.
 - **Prepara a compra** pelo menor preço ou com uma ordem de compra.
+- **Prepara a venda** das cartas que sobram e mostra quanto você recebe, já sem as taxas.
 
 ## Instalar do zero
 
@@ -80,6 +81,20 @@ Clique em **Ver minhas repetidas** para separar as cartas em dois grupos, sem co
 - **Sem uso nas suas insígnias:** são de insígnias no nível máximo ou passam do que a insígnia ainda usa. A busca de trocas não usa essas cartas.
 
 **Copiar lista** copia no formato `Jogo - Carta (qtde)`, uma carta por linha, pronto para publicar em um grupo. A lista pode incluir cartas que a Steam ainda não deixa trocar.
+
+#### Vender as que sobram
+
+![Venda de cartas, com jogos de exemplo](docs/prints/vender-pt.png)
+
+1. Em **Ver minhas repetidas**, clique em **Vender cartas** no grupo que quiser.
+2. Escolha o preço:
+   - **Menor venda atual:** igual ao anúncio mais barato. Pode demorar até alguém comprar.
+   - **Venda rápida:** casa com as ordens de compra abertas, contando a quantidade. Tende a vender na hora, por um valor menor.
+   - Ou digite o valor que o comprador paga.
+3. Marque as cartas e ajuste as quantidades. O painel mostra quanto você recebe, já sem as taxas.
+4. Clique em **Abrir venda na Steam**, confira tudo e confirme por lá. A Steam pode pedir a confirmação no celular.
+
+As taxas têm um valor mínimo e pesam mais em carta barata. Cartas em propostas de troca abertas, ou que o Mercado não aceita, ficam de fora.
 
 As cartas dos seus sets prontos nunca são oferecidas, e insígnias no nível máximo ficam de fora.
 

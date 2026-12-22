@@ -4,7 +4,7 @@
 
 A userscript for the Steam badges page. It shows how far you are from the level you want and the cheapest way to get there: using the sets you already have, trading duplicate cards with bots, or buying the missing ones. If you don't care about your level, use just the trading tab.
 
-**The script never buys anything or sends a trade on its own.** It prepares everything, and you review and confirm on Steam's own page.
+**The script never buys, sells or sends a trade on its own.** It prepares everything, and you review and confirm on Steam's own page.
 
 > The panel is available in English and Portuguese. It opens in Portuguese when Steam or your browser is in Portuguese, and in English otherwise. You can change it under the gear icon.
 
@@ -19,6 +19,7 @@ A userscript for the Steam badges page. It shows how far you are from the level 
 - **Picks the cheapest games** to complete.
 - **Trades duplicates with bots,** one card for another from the same game, showing the value of both sides.
 - **Prepares the purchase** at the lowest price or as a buy order.
+- **Prepares the sale** of leftover cards and shows what you receive, with fees already taken out.
 
 ## Install from scratch
 
@@ -82,6 +83,20 @@ Click **See my duplicates** to split your cards into two groups, without checkin
 - **No longer useful for your badges:** they belong to badges at the highest level, or are more than the badge can still use. The trade search does not use them.
 
 **Copy list** copies them as `Game - Card (quantity)`, one card per line, ready to post in a group. The list may include cards that Steam does not let you trade yet.
+
+#### Sell what is left
+
+![Selling cards, with sample games](docs/prints/vender-en.png)
+
+1. In **See my duplicates**, click **Sell cards** on the group you want.
+2. Choose the price:
+   - **Lowest listing:** same as the cheapest listing. It may take a while for someone to buy.
+   - **Quick sell:** matches the open buy orders, counting the quantity. It tends to sell right away, for less.
+   - Or type the amount the buyer pays.
+3. Tick the cards and adjust the quantities. The panel shows what you receive, with fees already taken out.
+4. Click **Open sale on Steam**, check everything and confirm there. Steam may ask you to confirm on your phone.
+
+Fees have a minimum amount and weigh more on cheap cards. Cards in open trade offers, or that the Market does not accept, are left out.
 
 Cards from your complete sets are never offered, and badges at the maximum level are left out.
 

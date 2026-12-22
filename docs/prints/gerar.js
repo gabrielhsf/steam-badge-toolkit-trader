@@ -37,8 +37,9 @@ function fake(lang, shot, version) {
     const bot = url.pathname.match(/profiles\/(\d+)\/gamecards\/(\d+)/);
     if (bot) return ok((bots[bot[1]][bot[2]] || games[bot[2]][0].map(() => 0)).map((q, i) =>
       `<div class="badge_card_set_card ${q ? 'owned' : 'unowned'}"><img class="gamecard" src=""><div class="badge_card_set_text badge_card_set_title">${q ? `<div class="badge_card_set_text_qty">(${q})</div>` : ''} ${card(i)}</div></div>`).join(''));
-    if (url.pathname.startsWith('/inventory/')) return ok({ descriptions: Object.keys(games).map((id) => ({ tags: [
+    if (url.pathname.startsWith('/inventory/')) return ok({ assets: Object.keys(games).flatMap((id) => games[id][0].map((n, i) => ({ classid: hash(id, i), instanceid: '0', amount: String(n) }))), descriptions: Object.keys(games).flatMap((id) => games[id][0].map((_, i) => [id, i])).map(([id, i]) => ({ classid: hash(id, i), instanceid: '0', market_hash_name: hash(id, i), marketable: 1, tags: [
       { category: 'Game', internal_name: `app_${id}`, localized_tag_name: name(id) }, { category: 'item_class', internal_name: 'item_class_2' }, { category: 'cardborder', internal_name: 'cardborder_0' }] })) });
+    if (url.pathname === '/market/multisell') return ok('g_rgWalletInfo = {"wallet_fee_minimum":"' + (pt ? 6 : 1) + '","wallet_fee_percent":"0.05","wallet_publisher_fee_percent_default":"0.10","wallet_market_minimum":"' + (pt ? 6 : 1) + '"};');
     if (url.searchParams.get('q') === 'QueryMyBuyOrders') return ok({ data: { eResult: 1, cTotal: 1, rgItems: [{ order: { appid: 753, hash_name: hash(102, 2), price: 15, quantity: '1', quantity_remaining: '1' } }] } });
     const price = (id, i) => games[id][1] + ((i * 7) % 5);
     const [first, second] = JSON.parse(url.searchParams.get('qp'));
@@ -62,8 +63,13 @@ function fake(lang, shot, version) {
     await new Promise((r) => setTimeout(r, 300));
     if (shot === 'config') $('[data-act=settings]').click();
     else {
-      $({ nivel: '[data-act=calc]', trocas: '[data-act=trades]', repetidas: '[data-act=summary]' }[shot]).click();
+      $({ nivel: '[data-act=calc]', trocas: '[data-act=trades]', repetidas: '[data-act=summary]', vender: '[data-act=summary]' }[shot]).click();
       await wait(() => !$('[data-tab=level]').disabled && $('#sbc_panel table'));
+      if (shot === 'vender') {
+        $('[data-sell=unused]').click();
+        await wait(() => $('[data-sellon]'));
+        for (const i of [0, 2, 3]) $(`tr:nth-child(${i + 2}) [data-sellon]`).click();
+      }
     }
     const box = shot === 'config' ? $('#sbc_panel dialog') : document.documentElement;
     document.title = `altura:${Math.ceil(box.getBoundingClientRect().height) + (shot === 'config' ? 64 : 0)}`;
@@ -72,7 +78,7 @@ function fake(lang, shot, version) {
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prints-'));
 for (const lang of ['pt', 'en'])
-  for (const shot of ['nivel', 'trocas', 'repetidas', 'config']) {
+  for (const shot of ['nivel', 'trocas', 'repetidas', 'vender', 'config']) {
     const page = path.join(dir, `${lang}-${shot}.html`);
     const safe = SCRIPT.replace(/<\/script/g, '<\\/script').replace(/<!--/g, '<\\!--');
     fs.writeFileSync(page, `<!DOCTYPE html><html lang="${lang}"><meta charset="utf-8"><style>html{background:#1b2838}body{margin:0;padding:1px 16px;font-family:Arial,sans-serif}</style><body></body>

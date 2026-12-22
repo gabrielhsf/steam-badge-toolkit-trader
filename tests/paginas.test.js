@@ -84,8 +84,9 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
       rgCards: [{ title: 'R', owned: 3, markethash: '40-R', imgurl: '' }, { title: 'S', owned: 0, markethash: '40-S', imgurl: '' }] } }));
     if (url.pathname.endsWith('/ajaxgetbadgeinfo/50')) return ok(JSON.stringify({ eresult: 1, badgedata: { level: 5, bMaxed: true,
       rgCards: [{ title: 'Z', owned: 2, markethash: '50-Z', imgurl: '' }, { title: 'W', owned: 0, markethash: '50-W', imgurl: '' }] } }));
-    if (url.pathname === '/inventory/76561198000000009/753/6') return inventory ? ok(JSON.stringify({ descriptions: inventory.map(([app, nome]) => ({ tags: [
+    if (url.pathname === '/inventory/76561198000000009/753/6') return inventory ? ok(JSON.stringify({ assets: inventory.filter((i) => i[2]).map((i) => ({ classid: i[2], instanceid: '0', amount: String(i[3]) })), descriptions: inventory.map(([app, nome, hash]) => ({ classid: hash, instanceid: '0', market_hash_name: hash, marketable: 1, tags: [
       { category: 'Game', internal_name: `app_${app}`, localized_tag_name: nome }, { category: 'item_class', internal_name: 'item_class_2' }, { category: 'cardborder', internal_name: 'cardborder_0' }] })) })) : { ok: false, status: 500, text: async () => '' };
+    if (url.pathname === '/market/multisell') return ok('g_rgWalletInfo = {"wallet_fee_minimum":"6","wallet_fee_percent":"0.05","wallet_publisher_fee_percent_default":"0.10","wallet_market_minimum":"6"};');
     if (url.pathname.includes('/ajaxgetbadgeinfo/')) return ok('{"eresult":15}');
     if (second && url.pathname.startsWith('/profiles/76561198000000002/gamecards/40/')) return ok(page({ level: 0, cards: [['R', 1], ['S', 4]] }));
     if (url.pathname.startsWith('/profiles/76561198000000001/gamecards/40/')) return ok(page({ level: 0, cards: [['R', 9], ['S', 1]] }));
@@ -586,4 +587,50 @@ test('abrir uma troca com a busca em andamento não traz de volta a mesma carta'
   await settle();
   assert.equal(a.d.querySelectorAll('[data-offer]').length, 1);
   assert.match(a.text(), /Abrir de novo/);
+});
+
+test('vender: nada vem marcado, preço e quantidade mudam, e a venda abre preenchida na Steam', async () => {
+  const a = await app({ trade: true, inventory: [[50, 'No máximo', '50-Z', 2], [40, 'Repetidas', '40-R', 3]], saved: { sbc_tab: 'trades' } });
+  a.click('[data-act=summary]');
+  await a.until(() => a.d.querySelector('.sbc-summary'));
+  a.click('[data-sell=unused]');
+  await a.until(() => a.d.querySelector('[data-sellon]'));
+  assert.equal(a.d.querySelectorAll('[data-sellon]').length, 1);
+  assert.match(a.text(), /No máximo - Z/);
+  assert.equal(a.d.querySelector('[data-act=sell]').disabled, true, 'nada marcado');
+  assert.equal(a.d.querySelector('[data-sellqty]').value, '2');
+  assert.equal(a.d.querySelector('[data-sellprice]').value, '0,40');
+  a.d.querySelector('[data-sellon]').checked = true;
+  a.pick('[data-sellon]');
+  assert.match(a.text(), /2 cartas, você recebe R\$ 0,56/);
+  a.pick('input[name=sbc_sellmode][value=quick]');
+  assert.equal(a.d.querySelector('[data-sellprice]').value, '0,38');
+  a.pick('[data-sellqty]', '9');
+  assert.equal(a.d.querySelector('[data-sellqty]').value, '2', 'não passa do que sobra');
+  a.pick('[data-sellqty]', '1');
+  a.pick('[data-sellprice]', '0,05');
+  assert.equal(a.d.querySelector('[data-sellprice]').value, '0,18', 'menor preço que a Steam aceita');
+  a.pick('[data-sellprice]', '1,00');
+  assert.match(a.text(), /1 carta, você recebe R\$ 0,86/);
+  assert.equal(a.opened.length, 0);
+  a.click('[data-act=sell]');
+  assert.match(a.opened[0], /market\/multisell\?appid=753&contextid=6&items%5B%5D=50-Z&qty%5B%5D=1&sbc=/);
+  assert.equal(JSON.stringify(a.store.sbc_selling.items), JSON.stringify({ '50-Z': { qty: 1, price: 100 } }));
+  a.click('[data-act=closesell]');
+  assert.match(a.text(), /Copiar lista/);
+  a.click('[data-sell=useful]');
+  await a.until(() => a.d.querySelector('[data-sellon]'));
+  assert.match(a.text(), /ainda podem virar cartas que faltam/);
+});
+
+test('vender: carta que o Mercado não aceita ou prometida em proposta fica de fora', async () => {
+  const offer = { id: 'v', status: 'sent', from: 'trades', at: Date.now(), botId: '1', botName: 'B', token: 'y', before: { '40|1': 0 }, levels: { 40: 0 },
+    swaps: [{ badgeId: '40', badgeName: 'Repetidas', give: { index: 0, name: 'R', img: '', hash: '40-R' }, get: { index: 1, name: 'S', img: '', hash: '40-S' } }] };
+  const a = await app({ trade: true, inventory: [[50, 'No máximo'], [40, 'Repetidas', '40-R', 3]], saved: { sbc_tab: 'trades', 'sbc_offers:/id/eu/': [offer] } });
+  a.click('[data-act=summary]');
+  await a.until(() => a.d.querySelector('.sbc-summary'));
+  a.click('[data-sell=unused]');
+  await a.until(() => a.d.querySelector('.sbc-sell'));
+  assert.match(a.text(), /Nenhuma carta deste grupo pode ser vendida agora/);
+  assert.match(a.text(), /Ficaram de fora 2 carta/);
 });
