@@ -59,7 +59,8 @@ function fake(lang, shot) {
       $(shot === 'nivel' ? '[data-act=calc]' : '[data-act=trades]').click();
       await wait(() => !$('[data-tab=level]').disabled && $('#sbc_panel table'));
     }
-    document.title = `altura:${Math.ceil(document.documentElement.getBoundingClientRect().height)}`;
+    const box = shot === 'config' ? $('#sbc_panel dialog') : document.documentElement;
+    document.title = `altura:${Math.ceil(box.getBoundingClientRect().height) + (shot === 'config' ? 64 : 0)}`;
   });
 }
 

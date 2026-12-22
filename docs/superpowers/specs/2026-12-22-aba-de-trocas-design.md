@@ -7,7 +7,7 @@
 - **Trocar repetidas** não mostra nível, XP nem compra. O botão **Buscar nos bots do ASF STM** lê as insígnias incompletas e procura trocas por cartas que faltam no mesmo jogo.
 - Cada busca consulta 8 jogos, começando pelos mais perto de fechar um set. O próximo clique passa aos jogos seguintes e, depois de todos, a mais bots.
 - As trocas encontradas ficam na aba em que foram buscadas. As propostas já abertas aparecem nas duas.
-- **Engrenagem:** idioma (automático, português, inglês), bots por busca, esconder trocas em que se perde valor, Meus bots e bots ignorados.
+- **Engrenagem:** abre uma janela por cima da página, com idioma (automático, português, inglês), bots por busca, esconder trocas em que se perde valor, Meus bots e bots ignorados.
 
 ## Continua igual
 - Nada é enviado nem comprado pelo script. Sets completos nunca são oferecidos. Insígnias no nível máximo ficam de fora.

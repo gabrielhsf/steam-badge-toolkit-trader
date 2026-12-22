@@ -73,7 +73,7 @@ As cartas dos seus sets prontos nunca são oferecidas, e insígnias no nível m�
 
 ![Configurações abertas pela engrenagem](docs/prints/config-pt.png)
 
-Clique na engrenagem, no alto do painel:
+Clique na engrenagem, no alto do painel. As opções abrem em uma janela, e você fecha no X, com Esc ou clicando fora:
 
 - **Idioma:** automático, português ou inglês.
 - **Bots por busca:** 25, 50 ou 100. Com mais bots, a busca demora mais, e a Steam pode limitar as consultas.

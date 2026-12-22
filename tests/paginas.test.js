@@ -282,7 +282,6 @@ test('painel em inglês não deixa texto em português e troca na hora', async (
   a.d.querySelectorAll('.sbc-settings label').forEach((l) => /Português/.test(l.textContent) && l.remove());
   assert.doesNotMatch(clean(), leftovers);
   a.click('[data-act=settings]');
-  a.click('[data-act=settings]');
   a.pick('input[name=sbc_lang][value=pt]');
   assert.match(a.text(), /Próximo nível.*Trocas com bots/);
   assert.match(a.d.querySelector('#sbc_counter_badge').textContent, /completo/);
@@ -340,4 +339,20 @@ test('configurações: valor, bots ignorados e meus bots', async () => {
   a.click('[data-act=trades]');
   await settle();
   assert.ok(a.d.querySelector('[data-offer]'), 'mesmo valor dos dois lados continua');
+});
+
+test('configurações abrem em janela, fecham e guardam o rascunho', async () => {
+  const a = await app();
+  const box = () => a.d.querySelector('#sbc_panel dialog');
+  assert.equal(box().open, false);
+  a.click('[data-act=settings]');
+  assert.equal(box().open, true);
+  assert.match(box().textContent, /Configurações.*clique em "ignorar bot"/s);
+  box().querySelector('textarea').value = 'rascunho';
+  a.click('[data-act=close]');
+  assert.equal(box().open, false);
+  a.click('[data-act=settings]');
+  assert.equal(box().querySelector('textarea').value, 'rascunho');
+  box().dispatchEvent(new a.w.Event('pointerdown', { bubbles: true }));
+  assert.equal(box().open, false, 'clique fora fecha');
 });

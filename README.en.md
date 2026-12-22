@@ -75,7 +75,7 @@ Cards from your complete sets are never offered, and badges at the maximum level
 
 ![Settings opened from the gear icon](docs/prints/config-en.png)
 
-Click the gear at the top of the panel:
+Click the gear at the top of the panel. The options open in a window; close it with the X, Esc or a click outside:
 
 - **Language:** automatic, Portuguese or English.
 - **Bots per search:** 25, 50 or 100. With more bots the search takes longer, and Steam may limit the requests.

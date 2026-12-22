@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.2.1
+// @version      5.3.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots e compras das cartas que faltam
 // @description:en  Shows complete sets, works out your next level and prepares bot trades and purchases of missing cards
 // @author       gabrielhsf
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.2.1';
+  const VERSION = '5.3.0';
   const LANG_KEY = 'sbc_lang';
 
   // Português se a Steam ou o navegador estiver em português; inglês nos demais casos.
@@ -1168,8 +1168,12 @@
     #sbc_panel .sbc-tabs button:hover{color:#fff}
     #sbc_panel .sbc-tabs button[aria-selected=true]{color:#fff;border-bottom-color:#66c0f4}
     #sbc_panel .sbc-gear{display:flex;padding:7px;background:none;color:#8f98a0}
-    #sbc_panel .sbc-gear[aria-expanded=true]{background:#2a475e;color:#fff}
-    #sbc_panel .sbc-settings{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:flex-end;padding:14px 20px;background:rgba(0,0,0,.2);border-bottom:1px solid rgba(255,255,255,.06)}
+    #sbc_panel .sbc-gear:hover{background:#2a475e;color:#fff}
+    #sbc_panel .sbc-dialog{width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 32px);margin:auto;padding:0;overflow:auto;background:#18222e;color:#c6d4df;border:1px solid #3d6480;border-radius:6px;box-shadow:0 12px 48px rgba(0,0,0,.6);text-align:left}
+    #sbc_panel .sbc-dialog::backdrop{background:rgba(0,0,0,.65)}
+    #sbc_panel .sbc-dialog-head{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 12px 20px;border-bottom:1px solid rgba(255,255,255,.08)}
+    #sbc_panel .sbc-dialog-head h2{margin:0;font-size:18px;font-weight:400;color:#fff}
+    #sbc_panel .sbc-settings{display:flex;flex-wrap:wrap;gap:18px 24px;align-items:flex-end;padding:18px 20px 22px}
     #sbc_panel .sbc-settings b{font-weight:400;color:#fff}
     #sbc_panel .sbc-wide{flex-basis:100%}
     #sbc_panel .sbc-wide p:last-child{margin:0}
@@ -1298,7 +1302,8 @@
     const root = document.createElement('div');
     const head = document.createElement('div');
     head.className = 'sbc-head';
-    const settings = document.createElement('div');
+    const settings = document.createElement('dialog');
+    settings.className = 'sbc-dialog';
     head.innerHTML = `<div class="sbc-tabs" role="tablist"><button role="tab" data-tab="level"></button><button role="tab" data-tab="trades"></button></div>
       <span class="sbc-slot"></span><button class="sbc-gear" data-act="settings">${GEAR}</button>`;
     const drawHead = () => {
@@ -1311,7 +1316,7 @@
       const gear = head.querySelector('.sbc-gear');
       gear.title = L('Configurações', 'Settings');
       gear.setAttribute('aria-label', gear.title);
-      gear.setAttribute('aria-expanded', String(st.settings));
+      gear.setAttribute('aria-haspopup', 'dialog');
     };
     head.addEventListener('click', (e) => {
       const b = e.target.closest('button');
@@ -1321,9 +1326,9 @@
         GM_setValue('sbc_tab', st.tab);
         render();
       } else if (b?.dataset.act === 'settings') {
-        st.settings = !st.settings;
-        drawHead();
         drawSettings();
+        if (settings.showModal) settings.showModal();
+        else settings.setAttribute('open', '');
       }
     });
 
@@ -1337,13 +1342,17 @@
       if (!st.busy) render();
     };
     function drawSettings(note = '') {
-      if (!st.settings) return void (settings.innerHTML = '');
+      const focused = settings.contains(document.activeElement) ? document.activeElement : null;
+      const back = focused?.name ? `[name="${focused.name}"]:checked` : focused?.dataset.act && `[data-act="${focused.dataset.act}"]`;
       const mine = GM_getValue('sbc_my_bots') || [];
       const ignored = GM_getValue('sbc_ignored_bots') || [];
       const draft = settings.querySelector('textarea')?.value ?? mine.map(botLink).join('\n');
       const saved = GM_getValue(LANG_KEY);
       const now = saved === 'pt' || saved === 'en' ? saved : 'auto';
-      settings.innerHTML = `<div class="sbc-settings">
+      settings.setAttribute('aria-label', L('Configurações', 'Settings'));
+      settings.innerHTML = `<div class="sbc-dialog-head"><h2>${L('Configurações', 'Settings')}</h2>
+        <button class="sbc-gear" data-act="close" aria-label="${L('Fechar', 'Close')}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+        <div class="sbc-settings">
         ${segHtml('sbc_lang', L('Idioma', 'Language'), [['auto', L('Automático', 'Automatic')], ['pt', 'Português'], ['en', 'English']].map(([v, text]) => [v, v === now, text]))}
         ${segHtml('sbc_step', L('Bots por busca', 'Bots per search'), BOT_STEPS.map((n) => [n, n === botStep(), n]))}
         <label class="sbc-check"><input type="checkbox" name="sbc_fair" ${GM_getValue('sbc_fair') ? 'checked' : ''}> ${L('Esconder trocas em que eu dou cartas de maior valor', 'Hide trades where I give cards worth more')}</label>
@@ -1354,6 +1363,7 @@
         <div class="sbc-wide"><b>${L('Bots ignorados', 'Ignored bots')} (${ignored.length})</b>
           <p class="sbc-muted">${L('Ficam fora das próximas buscas. Para ignorar um bot, clique em "ignorar bot" ao lado de uma troca encontrada.', 'They are left out of the next searches. To ignore a bot, click "ignore bot" next to a trade that was found.')}</p>
           ${ignored.length ? `<button class="sbc-link" data-act="unignore">${L('Voltar a consultar todos', 'Check them all again')}</button>` : ''}</div></div>`;
+      if (back) (settings.querySelector(back) || settings.querySelector('[data-act=close]')).focus();
     }
     settings.addEventListener('change', (e) => {
       const t = e.target;
@@ -1371,8 +1381,14 @@
         restartBots();
       }
     });
+    const closeSettings = () => (settings.close ? settings.close() : settings.removeAttribute('open'));
+    // Só fecha se o clique começou fora: arrastar para selecionar texto não conta.
+    settings.addEventListener('pointerdown', (e) => {
+      if (e.target === settings) closeSettings();
+    });
     settings.addEventListener('click', (e) => {
       const act = e.target.closest('button')?.dataset.act;
+      if (act === 'close') return closeSettings();
       if (act === 'savebots') {
         const bots = parseTradeLinks(settings.querySelector('textarea').value);
         GM_setValue('sbc_my_bots', bots);
@@ -1390,7 +1406,6 @@
     const money = (cents) => formatLike(profile.balance || 'R$ 0,00', cents);
     const st = {
       tab: GM_getValue('sbc_tab') === 'trades' ? 'trades' : 'level',
-      settings: false,
       tried: new Map(),
       botsTotal: Infinity,
       soloSearched: false,
@@ -1906,7 +1921,6 @@
         st.offers = st.offers.filter((o) => o !== gone);
         st.links = [];
         saveOffers();
-        drawSettings();
         render();
       } else if (act === 'trades') searchTrades();
       else if (act === 'stop') st.stop = true;
