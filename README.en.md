@@ -80,8 +80,8 @@ Click the gear at the top of the panel:
 - **Language:** automatic, Portuguese or English.
 - **Bots per search:** 25, 50 or 100. With more bots the search takes longer, and Steam may limit the requests.
 - **Hide trades where I give cards worth more.**
-- **My bots:** paste the trade links of bots you trust, one per line. They are checked first.
-- **Ignored bots:** go back to checking the bots you ignored.
+- **My bots:** your own list of bots or people you prefer to trade cards with. Paste the trade link of each one, one per line. The search starts with them, then moves on to the public ASF STM list.
+- **Ignored bots:** they are left out of the next searches. To ignore a bot, click **ignore bot** next to a trade that was found. To undo it, click **Check them all again**.
 
 ### Buy what is missing
 1. Click **Open purchase on Steam**, or **Buy the rest on Steam** if there are trades.

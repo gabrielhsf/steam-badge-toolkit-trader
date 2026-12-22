@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.2.0
+// @version      5.2.1
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots e compras das cartas que faltam
 // @description:en  Shows complete sets, works out your next level and prepares bot trades and purchases of missing cards
 // @author       gabrielhsf
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.2.0';
+  const VERSION = '5.2.1';
   const LANG_KEY = 'sbc_lang';
 
   // Português se a Steam ou o navegador estiver em português; inglês nos demais casos.
@@ -1172,6 +1172,8 @@
     #sbc_panel .sbc-settings{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:flex-end;padding:14px 20px;background:rgba(0,0,0,.2);border-bottom:1px solid rgba(255,255,255,.06)}
     #sbc_panel .sbc-settings b{font-weight:400;color:#fff}
     #sbc_panel .sbc-wide{flex-basis:100%}
+    #sbc_panel .sbc-wide p:last-child{margin:0}
+    #sbc_panel textarea::placeholder{color:#6f7a84}
     #sbc_panel .sbc-check{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer}
     #sbc_panel .sbc-help{flex:1 1 300px;margin:0}
     #sbc_panel .sbc-stats{display:grid;grid-template-columns:1.3fr repeat(3,1fr);gap:1px;background:rgba(255,255,255,.06)}
@@ -1346,11 +1348,12 @@
         ${segHtml('sbc_step', L('Bots por busca', 'Bots per search'), BOT_STEPS.map((n) => [n, n === botStep(), n]))}
         <label class="sbc-check"><input type="checkbox" name="sbc_fair" ${GM_getValue('sbc_fair') ? 'checked' : ''}> ${L('Esconder trocas em que eu dou cartas de maior valor', 'Hide trades where I give cards worth more')}</label>
         <div class="sbc-wide"><b>${L('Meus bots', 'My bots')} (${mine.length})</b>
-          <p class="sbc-muted">${L('Cole links de troca, um por linha. Eles são consultados primeiro.', 'Paste trade links, one per line. They are checked first.')}</p>
-          <textarea rows="4" aria-label="${L('Links de troca dos seus bots', 'Trade links of your bots')}">${escapeHtml(draft)}</textarea>
+          <p class="sbc-muted">${L('Sua lista de bots ou pessoas com quem prefere trocar cartas. A busca de trocas começa por eles e depois segue para a lista pública do ASF STM. Cole o link de troca de cada um, um por linha.', 'Your own list of bots or people you prefer to trade cards with. The trade search starts with them, then moves on to the public ASF STM list. Paste the trade link of each one, one per line.')}</p>
+          <textarea rows="4" placeholder="https://steamcommunity.com/tradeoffer/new/?partner=...&amp;token=..." aria-label="${L('Links de troca dos seus bots', 'Trade links of your bots')}">${escapeHtml(draft)}</textarea>
           <button data-act="savebots">${L('Salvar meus bots', 'Save my bots')}</button> <span class="sbc-muted" role="status">${escapeHtml(note)}</span></div>
         <div class="sbc-wide"><b>${L('Bots ignorados', 'Ignored bots')} (${ignored.length})</b>
-          ${ignored.length ? `<button class="sbc-link" data-act="unignore">${L('Voltar a consultar todos', 'Check them all again')}</button>` : `<span class="sbc-muted">${L('Nenhum.', 'None.')}</span>`}</div></div>`;
+          <p class="sbc-muted">${L('Ficam fora das próximas buscas. Para ignorar um bot, clique em "ignorar bot" ao lado de uma troca encontrada.', 'They are left out of the next searches. To ignore a bot, click "ignore bot" next to a trade that was found.')}</p>
+          ${ignored.length ? `<button class="sbc-link" data-act="unignore">${L('Voltar a consultar todos', 'Check them all again')}</button>` : ''}</div></div>`;
     }
     settings.addEventListener('change', (e) => {
       const t = e.target;

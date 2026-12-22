@@ -78,8 +78,8 @@ Clique na engrenagem, no alto do painel:
 - **Idioma:** automático, português ou inglês.
 - **Bots por busca:** 25, 50 ou 100. Com mais bots, a busca demora mais, e a Steam pode limitar as consultas.
 - **Esconder trocas em que eu dou cartas de maior valor.**
-- **Meus bots:** cole os links de troca dos bots em que você confia, um por linha. Eles são consultados primeiro.
-- **Bots ignorados:** volte a consultar os bots que você ignorou.
+- **Meus bots:** sua lista de bots ou pessoas com quem prefere trocar cartas. Cole o link de troca de cada um, um por linha. A busca começa por eles e depois segue para a lista pública do ASF STM.
+- **Bots ignorados:** ficam fora das próximas buscas. Para ignorar um bot, clique em **ignorar bot** ao lado de uma troca encontrada. Para desfazer, clique em **Voltar a consultar todos**.
 
 ### Comprar o que falta
 1. Clique em **Abrir compra na Steam** (ou **Comprar o restante na Steam**, se houver trocas).
