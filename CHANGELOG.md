@@ -4,6 +4,9 @@
 
 O que mudou para quem usa o script, da versão mais nova para a mais antiga. As versões desta lista saíram em 22/12/2026.
 
+## 5.18.2
+- Corrigido: ao reabrir a página em menos de 10 minutos, alguns jogos baratos podiam ficar fora do cálculo, e o total saía mais alto. O erro existia desde a 5.10.0.
+
 ## 5.18.1
 - Menos leituras ao calcular vários níveis de uma vez.
 

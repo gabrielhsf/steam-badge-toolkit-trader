@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.18.1
+// @version      5.18.2
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.18.1';
+  const VERSION = '5.18.2';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -2151,11 +2151,16 @@
           const card = badge.cards.find((x) => x.name === c.name && x.img === c.img);
           card.hash = card.hash || card.guesses.find((g) => prices.has(g)) || null;
           const cents = prices.get(card.hash);
+          // Preço conferido há pouco, talvez antes de recarregar a página.
+          if (isFresh(card.hash)) {
+            st.books[card.hash] = priceCache.get(card.hash).book;
+            return;
+          }
           if (!cents) {
             // Sem anúncio no jogo, consultar a carta não traria preço de compra.
             if (st.mode === 'now' && card.hash && !prices.has(card.hash) && hasAllPrices(badge)) st.noPrice.add(badge.name);
-            else if (!isFresh(card.hash)) loose.push({ badge, card });
-          } else if (!isFresh(card.hash)) st.books[card.hash] = { sell: [[cents, Infinity]], buy: [], est: true };
+            else loose.push({ badge, card });
+          } else st.books[card.hash] = { sell: [[cents, Infinity]], buy: [], est: true };
         });
       };
       const loadPrices = (games) => runBatches(searchGroups(games.filter((g) => !hasGamePrices(g))), async (group) => {

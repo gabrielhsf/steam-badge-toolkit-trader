@@ -1,6 +1,6 @@
 {
   "name": "steam-badge-toolkit-trader",
-  "version": "5.18.1",
+  "version": "5.18.2",
   "private": true,
   "license": "MIT",
   "description": "Userscript que calcula o próximo nível da Steam e prepara trocas, compras e vendas de cartas",

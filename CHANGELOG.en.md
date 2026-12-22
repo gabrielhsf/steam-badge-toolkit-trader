@@ -4,6 +4,9 @@
 
 What changed for people using the script, newest version first. The versions on this list came out on December 22, 2026.
 
+## 5.18.2
+- Fixed: when the page was reopened within 10 minutes, some cheap games could be left out of the calculation, and the total came out higher. The bug had been there since 5.10.0.
+
 ## 5.18.1
 - Fewer reads when working out several levels at once.
 

@@ -946,3 +946,18 @@ test('busca: lê só as insígnias que podem compensar e não consulta carta sem
   assert.equal(a.calls.filter((u) => u.includes('orderbook') && u.includes('105-Y')).length, 0);
   assert.match(a.text(), /insígnias incompletas foram consideradas/);
 });
+
+test('reabrir a página: carta com preço guardado continua no cálculo', async () => {
+  const search = { '10-A (Trading Card)': 45, '10-B (Trading Card)': 45, '20-D': 25, '30-E': 90 };
+  const a = await app({ search, book: search });
+  await a.calc();
+  assert.match(a.text(), /Total: R\$ 0,25/);
+  const saved = a.store.sbc_prices;
+  assert.ok(saved.games.length);
+  // A carta mais barata já tinha sido conferida nos últimos minutos.
+  saved.cards = [['20-D', { at: Date.now(), book: { sell: [[25, 50]], buy: [[23, 5]], currency: 7 } }]];
+  const b = await app({ search, book: search, saved: { sbc_prices: saved } });
+  await b.calc();
+  assert.match(b.text(), /Barato/);
+  assert.match(b.text(), /Total: R\$ 0,25/);
+});
