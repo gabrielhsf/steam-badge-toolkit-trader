@@ -1,0 +1,43 @@
+# Steam Badge Set Counter: próximo nível e compra de cartas
+
+Data: 22/12/2026. Situação: desenho aprovado na conversa.
+
+## Objetivo
+Mostrar quanto falta para o nível desejado e o jeito mais barato de chegar lá, identificando cartas faltantes e preços. O motivo (subir de nível gastando o mínimo) é leitura nossa, não contestada.
+
+## Decidido pelo usuário
+- A compra é finalizada na página da Steam, nunca pelo script.
+- Há duas formas de comprar: pelo menor preço atual ou com uma ordem mais atrativa que as existentes.
+- Mesmo havendo sets completos, o usuário escolhe entre usar os que já existem ou completar novos para fechar o nível.
+- O painel substitui, com lógica própria, o "Your next level" da SIH.
+
+## Comportamento
+- Campo de nível desejado, com XP e sets necessários (100 XP por set).
+- Opção "Usar sets prontos": ligada, desconta os sets prontos; desligada, todos os sets necessários vêm de novos sets a completar. As cartas reservadas aos sets prontos não são contadas nos novos.
+- Sugere os sets mais baratos de completar, com a possibilidade de marcar e desmarcar jogos.
+- Comprar agora: menor venda. Criar ordem: maior ordem + R$ 0,01, editável, sem passar da menor venda.
+- Mostra total e saldo. Preços só são consultados a pedido, devagar e com cache.
+
+## Correções no script atual
+- Falha de consulta não conta como set; aparece como erro.
+- Lê todas as páginas de insígnias.
+- A rolagem não refaz a coleta.
+- Respeita o nível máximo (5 na comum, 1 na brilhante; insígnias de evento são tratadas à parte).
+- Inclui insígnias incompletas; não depende do idioma; versão única.
+
+## Abordagens
+1. Página da Steam finaliza (escolhida): menor risco e confirmação pela própria Steam.
+2. Compra direta no script: menos cliques, mais risco para a conta e mais frágil.
+
+## Limites
+- O contrato da Steam proíbe scripts e automação; o risco é reduzido, não eliminado.
+- Preços vêm dos dados da página do anúncio, no formato do Mercado refeito em 23/11/2026.
+- A verificar: se a compra múltipla aceita preços já preenchidos. Se não, o usuário digita o valor sugerido.
+
+## Apresentação (pedido posterior)
+- Funciona sozinho, sem depender de outras extensões ou scripts.
+- O painel fica logo abaixo da barra de XP e reúne o botão de sets completos.
+- Cada insígnia da lista mostra os sets prontos ou o que falta e, após o cálculo, quanto custa fechar.
+
+## Verificado
+- A compra múltipla aceita o preço já preenchido, e o total acompanha.
