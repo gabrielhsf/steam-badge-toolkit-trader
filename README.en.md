@@ -188,8 +188,6 @@ npm test
 
 To rebuild the images in this guide, with Google Chrome installed: `node docs/prints/gerar.js`.
 
-Design decisions are in `docs/superpowers/specs`, in Portuguese.
-
 ## Where it came from
 
 The project brings three pieces together:

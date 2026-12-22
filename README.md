@@ -187,8 +187,6 @@ npm test
 
 Para refazer as imagens deste guia, com o Google Chrome instalado: `node docs/prints/gerar.js`.
 
-As decisões do projeto estão em `docs/superpowers/specs`.
-
 ## De onde veio
 
 O projeto reúne três frentes:

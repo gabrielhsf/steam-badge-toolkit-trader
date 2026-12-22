@@ -4,6 +4,10 @@
 
 O que mudou para quem usa o script, da versão mais nova para a mais antiga. As versões desta lista saíram em 22/12/2026.
 
+## 5.18.0
+- Busca mais rápida ao abrir a página: os preços vêm primeiro, e só são lidas as insígnias que ainda podem sair mais baratas.
+- Cartas sem nenhum anúncio não são mais consultadas uma por uma.
+
 ## 5.17.0
 - Preços mais rápidos: a Steam é consultada para até 10 jogos por vez, em vez de um por um.
 

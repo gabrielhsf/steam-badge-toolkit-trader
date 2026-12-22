@@ -45,3 +45,10 @@ test('grupos de jogos para consultar preços: no máximo 10, sem misturar brilha
   assert.deepEqual(groups[2].map((x) => x.id), ['1-foil']);
   assert.deepEqual(s.searchGroups([]), []);
 });
+
+test('menor custo possível de uma insígnia, sem ler as cartas dela', () => {
+  assert.equal(s.lowestCost([30, 10, 20], 2), 30);
+  assert.equal(s.lowestCost([30, 10], 0), 0);
+  assert.equal(s.lowestCost([30, 10], -1), 0, 'ordens abertas cobrem o que falta');
+  assert.equal(s.lowestCost([30, 0], 2), Infinity, 'falta anúncio para fechar o set');
+});

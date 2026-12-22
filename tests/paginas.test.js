@@ -928,3 +928,21 @@ test('preços: vários jogos por consulta, cada carta no seu jogo', async () => 
   assert.match(b.text(), /Total: R\$ 0,07/);
   assert.ok(games(b).some((q) => q.filters.Game.length === 1));
 });
+
+test('busca: lê só as insígnias que podem compensar e não consulta carta sem anúncio', async () => {
+  const many = Array.from({ length: 60 }, (_, i) => row(100 + i, `J${i}`, i < 30 ? 1 : 0, 2)).join('');
+  const search = { '10-A (Trading Card)': 45, '10-B (Trading Card)': 45, '20-D': 95, '30-E': 97 };
+  // O mais barato é um dos últimos; o J5 parece barato, mas falta anúncio de uma carta.
+  for (let i = 0; i < 60; i++) Object.assign(search, { [`${100 + i}-X`]: 60, [`${100 + i}-Y`]: 80 });
+  Object.assign(search, { '157-X': 3, '157-Y': 4, '105-X': 1 });
+  delete search['105-Y'];
+  const a = await app({ many, search });
+  await a.calc();
+  assert.match(a.text(), /J57/);
+  assert.match(a.text(), /Total: R\$ 0,07/);
+  const reads = new Set(a.calls.map((u) => u.match(/\/gamecards\/(1\d\d)\//)?.[1]).filter(Boolean));
+  assert.ok(reads.has('157'));
+  assert.ok(reads.size <= 18, `leu ${reads.size} insígnias`);
+  assert.equal(a.calls.filter((u) => u.includes('orderbook') && u.includes('105-Y')).length, 0);
+  assert.match(a.text(), /insígnias incompletas foram consideradas/);
+});

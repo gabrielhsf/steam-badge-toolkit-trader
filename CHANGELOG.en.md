@@ -4,6 +4,10 @@
 
 What changed for people using the script, newest version first. The versions on this list came out on December 22, 2026.
 
+## 5.18.0
+- Faster search when the page opens: prices come first, and only the badges that could still be cheaper are read.
+- Cards with no listing are no longer checked one by one.
+
 ## 5.17.0
 - Faster prices: Steam is asked about up to 10 games at a time, instead of one by one.
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.17.0
+// @version      5.18.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.17.0';
+  const VERSION = '5.18.0';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -54,6 +54,8 @@
   const ANALYZE_STEP = 25;
   // Jogos por consulta de preço: com 10, as cartas quase sempre cabem em uma página de 100.
   const GAMES_PER_SEARCH = 10;
+  const PRICE_STEP = 50; // jogos com preço consultado antes de escolher quais insígnias ler
+  const READ_STEP = 9; // insígnias lidas por etapa, das mais baratas para as mais caras
   const ITEMS_PER_PURCHASE = 100; // a Steam recusa mais de 100 cartas diferentes por página
   const BOTS_URL = 'https://asf.justarchi.net/Api/Listing/Bots';
   const SETS_URL = 'https://www.steamcardexchange.net/api/request.php?GetBadgePrices_Guest';
@@ -234,6 +236,13 @@
     if (plan.missingSets > 0 || !(cheapest > 0)) return true;
     const least = Math.max(missing * cheapest * 0.8, ref ? ref.cost * (ref.whole ? 0.8 : 0.6) : 0);
     return least < Math.max(0, ...plan.picks.map((p) => p.cost));
+  }
+
+  // Menor custo possível para as `missing` cartas que faltam: as mais baratas do jogo.
+  // Com menos cartas à venda do que faltam, não há como fechar o set agora.
+  function lowestCost(prices, missing) {
+    const sorted = prices.filter((c) => c > 0).sort((a, b) => a - b);
+    return sorted.length < missing ? Infinity : sum(sorted.slice(0, Math.max(0, missing)));
   }
 
   // Lista do Steam Card Exchange: { número do jogo: [cartas, preço do set em centavos de dólar, nome] }.
@@ -1080,7 +1089,9 @@
   const gameCache = new Map();
   async function loadGroupPrices(badges) {
     const byApp = new Map(badges.map((b) => [String(b.appid), new Map()]));
-    for (let start = 0, total = 1; start < total && start < 60 * badges.length; ) {
+    let start = 0;
+    let total = 1;
+    while (start < total && start < 60 * badges.length) {
       const res = await marketQuery('actions', 'Search', {
         appid: 753, strQuery: '', start, count: 100,
         filters: { Game: badges.map((b) => `app_${b.appid}`), item_class: ['item_class_2'], cardborder: [`cardborder_${badges[0].foil ? 1 : 0}`] },
@@ -1092,7 +1103,7 @@
       total = res.total_count || 0;
       start += results.length;
     }
-    badges.forEach((b) => gameCache.set(b.id, { at: Date.now(), prices: byApp.get(String(b.appid)) }));
+    badges.forEach((b) => gameCache.set(b.id, { at: Date.now(), prices: byApp.get(String(b.appid)), full: start > 0 && start >= total }));
   }
 
   async function loadGamePrices(badge) {
@@ -1100,6 +1111,8 @@
     return gameCache.get(badge.id).prices;
   }
 
+  // Com a lista completa do jogo, carta que não está nela não tem anúncio.
+  const hasAllPrices = (badge) => hasGamePrices(badge) && !!gameCache.get(badge.id).full;
   const hasGamePrices = (badge) => Date.now() - (gameCache.get(badge.id)?.at || 0) < PRICE_TTL_MS;
   // Custo do set inteiro na Steam, se todas as cartas dele têm preço lido.
   const gameSetPrice = (id, cards) => {
@@ -1123,14 +1136,14 @@
     const fresh = (map) => [...map].filter(([, v]) => Date.now() - v.at < PRICE_TTL_MS);
     GM_setValue('sbc_prices', {
       currency,
-      games: fresh(gameCache).map(([id, v]) => [id, { at: v.at, prices: [...v.prices] }]),
+      games: fresh(gameCache).map(([id, v]) => [id, { at: v.at, prices: [...v.prices], full: v.full }]),
       cards: fresh(priceCache).filter(([, v]) => v.book),
     });
   }
   function restorePrices(currency) {
     const saved = GM_getValue('sbc_prices');
     if (!saved || saved.currency !== currency) return;
-    saved.games.forEach(([id, v]) => gameCache.has(id) || gameCache.set(id, { at: v.at, prices: new Map(v.prices) }));
+    saved.games.forEach(([id, v]) => gameCache.has(id) || gameCache.set(id, { at: v.at, prices: new Map(v.prices), full: v.full }));
     saved.cards.forEach(([hash, v]) => priceCache.has(hash) || priceCache.set(hash, v));
   }
 
@@ -2030,18 +2043,31 @@
         mode: st.mode, overrides: st.overrides, excluded: st.excluded,
       });
 
+    // Menor custo possível da insígnia pelos preços do jogo, sem ler as cartas dela; null se não dá para saber.
+    const floorOf = (r) => {
+      if (!hasAllPrices(r)) return null;
+      const ordered = sum(Object.entries(st.orders).filter(([hash]) => hash.startsWith(`${r.appid}-`)).map(([, o]) => o.qty));
+      const cost = lowestCost([...gameCache.get(r.id).prices.values()], r.missing - ordered);
+      // Em uma oferta, a carta sem anúncio ainda pode ser pedida.
+      return cost === Infinity && st.mode === 'order' ? null : cost;
+    };
     // Entre as ainda não analisadas, quais podem sair mais baratas que o plano atual?
     const promising = () => {
       const rest = incomplete.slice(st.limit);
       if (!rest.length) return rest;
       const now = plan([]);
       const cheapest = cheapestCard();
-      const rate = moneyRate(incomplete.slice(0, st.limit).flatMap((r) => {
+      const rate = moneyRate(incomplete.flatMap((r) => {
         const set = !r.foil && st.sets[r.appid];
         const cost = set && gameSetPrice(r.id, set[0]);
         return cost ? [{ usd: set[1], cost }] : [];
       }));
+      const worst = Math.max(0, ...now.picks.map((p) => p.cost));
       return rest.filter((r) => {
+        const floor = floorOf(r);
+        if (floor === Infinity) return false;
+        // A folga cobre preços alguns centavos atrasados e, nas ofertas, o desconto sobre a menor venda.
+        if (floor !== null) return now.missingSets > 0 || floor * (st.mode === 'order' ? 0.8 : 0.9) < worst;
         const set = !r.foil && st.sets[r.appid];
         return canBeat(r.missing, cheapest, now, set && rate ? { cost: (set[1] * r.missing * rate) / set[0], whole: r.missing >= set[0] } : null);
       });
@@ -2098,8 +2124,8 @@
       let all = 0;
       // Um texto só, que nunca volta atrás: trocar de etapa a toda hora parece travamento.
       const searching = (count) => `${L('Buscando os melhores preços...', 'Looking for the best prices...')}${count ? ` ${L('Jogos analisados:', 'Games checked:')} ${count}` : ''}`;
-      const progress = (from) => (done) => {
-        const count = Math.min(all, from + done);
+      const progress = () => {
+        const count = incomplete.filter((r) => hasGamePrices(r) || details.has(r.id)).length;
         if (count > shown) showBusy(searching(shown = count));
       };
       let shown = 0;
@@ -2120,19 +2146,36 @@
           card.hash = card.hash || card.guesses.find((g) => prices.has(g)) || null;
           const cents = prices.get(card.hash);
           if (!cents) {
-            if (!isFresh(card.hash)) loose.push({ badge, card });
+            // Sem anúncio no jogo, consultar a carta não traria preço de compra.
+            if (st.mode === 'now' && card.hash && !prices.has(card.hash) && hasAllPrices(badge)) st.noPrice.add(badge.name);
+            else if (!isFresh(card.hash)) loose.push({ badge, card });
           } else if (!isFresh(card.hash)) st.books[card.hash] = { sell: [[cents, Infinity]], buy: [], est: true };
         });
       };
+      const loadPrices = (games) => runBatches(searchGroups(games.filter((g) => !hasGamePrices(g))), async (group) => {
+        if (st.stop) return;
+        await loadGroupPrices(group).catch((e) => {
+          if (e instanceof BlockedError) throw e;
+        });
+        progress();
+      });
+      const asked = new Set();
       try {
         let at = 0;
         do {
           // Passa para a frente só as que ainda podem baratear o plano.
           if (at >= st.limit) {
-            const next = promising();
-            const chosen = new Set(next.slice(0, ANALYZE_STEP));
+            // Os preços custam uma consulta a cada 10 jogos; as cartas da pessoa, uma por jogo.
+            // Por isso os preços vêm antes, e só são lidas as insígnias que ainda podem compensar.
+            const ahead = promising().filter((r) => !hasGamePrices(r) && !asked.has(r.id)).slice(0, PRICE_STEP);
+            ahead.forEach((r) => asked.add(r.id));
+            await loadPrices(ahead);
+            if (st.stop) break;
+            const floors = new Map(promising().map((r) => [r, floorOf(r) ?? Infinity]));
+            const next = [...floors.keys()].sort((a, b) => (floors.get(a) === floors.get(b) ? 0 : floors.get(a) - floors.get(b)));
+            const chosen = new Set(next.slice(0, Math.min(ANALYZE_STEP, Math.max(READ_STEP, toBuy))));
             incomplete = [...incomplete.slice(0, at), ...chosen, ...incomplete.slice(at).filter((r) => !chosen.has(r))];
-            all = at + next.length;
+            all = at + chosen.size;
           } else all = analyzed;
           const step = incomplete.slice(at, Math.min(at + ANALYZE_STEP, all));
           await runBatches(step.filter((r) => !details.has(r.id)), async (r) => {
@@ -2151,15 +2194,13 @@
           const later = new Set(incomplete.map((r) => r.id));
           const games = loaded().filter((d) => (ids.has(d.id) || (at === 0 && !later.has(d.id))) && maxNewSets(d) > 0);
           const loose = [];
-          for (const badge of games.filter(hasGamePrices)) await priceGame(badge, loose);
-          await runBatches(searchGroups(games.filter((d) => !hasGamePrices(d))), async (group) => {
-            if (st.stop) return;
-            // Se o grupo falhar, priceGame consulta os jogos um por um.
-            await loadGroupPrices(group).catch((e) => {
-              if (e instanceof BlockedError) throw e;
-            });
-            for (const badge of group) if (!st.stop) await priceGame(badge, loose);
-          }, (done, total) => progress(at)(Math.floor((step.length * done) / total)));
+          // Se o grupo falhar, priceGame consulta os jogos um por um.
+          await loadPrices(games);
+          await runBatches(games.filter((d) => !hasGamePrices(d)), async (badge) => {
+            if (!st.stop) await priceGame(badge, loose);
+          });
+          for (const badge of games.filter(hasGamePrices)) if (!loose.some((l) => l.badge === badge)) await priceGame(badge, loose);
+          progress();
           // Cartas que a busca não trouxe: consulta uma por uma.
           await runBatches(loose, async ({ badge, card }) => {
             if (st.stop) return;
@@ -2776,9 +2817,9 @@
       const seen = incomplete.slice(0, st.limit);
       const read = seen.filter((r) => !r.other).length;
       const rest = started.length - read;
-      const compared = seen.filter((r) => r.other && details.has(r.id)).length;
+      const compared = incomplete.filter((r) => r.other && (details.has(r.id) || hasGamePrices(r))).length;
       const lost = notRead();
-      const lostOthers = seen.length - read - compared;
+      const lostOthers = seen.filter((r) => r.other && !details.has(r.id)).length;
       if (lost.length) {
         const names = lost.slice(0, 5).map((r) => r.name).join(', ') + (lost.length > 5 ? L(` e mais ${lost.length - 5}`, ` and ${lost.length - 5} more`) : '');
         html += `<p class="sbc-warn">${escapeHtml(lost.length === 1
@@ -2792,7 +2833,7 @@
           ? L(`A análise parou em ${read} de ${started.length} insígnias incompletas, e ainda pode haver opção mais barata.`, `The check stopped at ${read} of ${started.length} incomplete badges, and there may be a cheaper option.`)
           : L('A análise parou antes do fim, e ainda pode haver opção mais barata.', 'The check stopped before the end, and there may be a cheaper option.')} <button class="sbc-link" data-act="more">${L('Continuar análise', 'Keep checking')}</button></p>`;
       else if (rest > 0 && !lost.length && !failedPages)
-        html += `<p class="sbc-muted">${L(`Todas as ${started.length} insígnias incompletas foram consideradas. ${rest} delas não devem sair mais baratas, e os preços não foram consultados.`, `All ${started.length} incomplete badges were considered. ${rest} of them should not be cheaper, so their prices were not checked.`)}</p>`;
+        html += `<p class="sbc-muted">${L(`Todas as ${started.length} insígnias incompletas foram consideradas. ${rest} delas ficaram de fora porque não devem sair mais baratas ou têm cartas sem anúncio.`, `All ${started.length} incomplete badges were considered. ${rest} of them were left out because they should not be cheaper or have cards with no listing.`)}</p>`;
       else if (!lost.length && !failedPages) html += `<p class="sbc-muted">${L(`Todas as ${started.length} insígnias incompletas foram analisadas.`, `All ${started.length} incomplete badges were checked.`)}</p>`;
       if (others.size && !couldImprove())
         html += `<p class="sbc-muted">${compared || lostOthers
@@ -3272,7 +3313,7 @@
       orderPrice, unitPrice, newSetCost, planSets, parseMoney, formatLike, buildMultibuyUrls,
       isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, scriptJson,
       cardsOnOrder, parseOrders, applyOrders, spareSummary, cardLines, inventoryGames, quickPrice, receivedFrom, parseFees, marketableCards, buildMultisellUrls, fillMultisell, fitsOffers, arrangeOffers, tradeSets, tradeTargets, nextGroup, losesValue, canBeat, parseSetPrices, otherGames, byLikelyCost, moneyRate, maxedGames, walletTexts, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, parseProfiles, isNewer, reportItems, reportText, reportCsv, withFavorites,
-      parseBadgeInfo, fillTrade, searchGroups,
+      parseBadgeInfo, fillTrade, searchGroups, lowestCost,
     };
   } else if (location.pathname.startsWith('/market/multibuy')) runMultibuy();
   else if (location.pathname.startsWith('/market/multisell')) runMultisell();
