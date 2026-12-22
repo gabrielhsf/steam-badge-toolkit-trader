@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.9.0
+// @version      5.10.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.9.0';
+  const VERSION = '5.10.0';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const UPDATE_TTL_MS = 60 * 60 * 1000;
   const LANG_KEY = 'sbc_lang';
@@ -53,7 +53,7 @@
   const PRICE_TTL_MS = 10 * 60 * 1000;
   const PENDING_TTL_MS = 15 * 60 * 1000;
   const ANALYZE_STEP = 25;
-  const ITEMS_PER_PURCHASE = 20;
+  const ITEMS_PER_PURCHASE = 100; // a Steam recusa mais de 100 cartas diferentes por página
   const BOTS_URL = 'https://asf.justarchi.net/Api/Listing/Bots';
   const SETS_URL = 'https://www.steamcardexchange.net/api/request.php?GetBadgePrices_Guest';
   const SETS_TTL_MS = 12 * 60 * 60 * 1000;
@@ -829,7 +829,10 @@
     const timer = setTimeout(() => ctrl.abort(), timeout);
     try {
       const res = await fetch(url, { credentials: 'include', headers, signal: ctrl.signal });
-      if (res.status === 429) throw new BlockedError('A Steam limitou as consultas.');
+      if (res.status === 429) {
+        GM_setValue('sbc_blocked', Date.now());
+        throw new BlockedError('A Steam limitou as consultas.');
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return await res.text();
     } finally {
@@ -939,6 +942,7 @@
     GM_setValue('sbc_sets', { at: Date.now(), sets });
     return sets;
   }
+  const wantsAuto = () => GM_getValue('sbc_auto') !== false;
   const wantsOthers = () => GM_getValue('sbc_others') !== false;
 
   // Casa as cartas pelo nome; se houver nome repetido ou diferente, vale a posição.
@@ -1090,6 +1094,22 @@
     const hit = priceCache.get(hash);
     return !!hit && !!hit.book && Date.now() - hit.at < PRICE_TTL_MS;
   };
+
+  // Preços lidos há pouco valem também depois de recarregar a página. As cartas da pessoa são sempre relidas.
+  function savePrices(currency) {
+    const fresh = (map) => [...map].filter(([, v]) => Date.now() - v.at < PRICE_TTL_MS);
+    GM_setValue('sbc_prices', {
+      currency,
+      games: fresh(gameCache).map(([id, v]) => [id, { at: v.at, prices: [...v.prices] }]),
+      cards: fresh(priceCache).filter(([, v]) => v.book),
+    });
+  }
+  function restorePrices(currency) {
+    const saved = GM_getValue('sbc_prices');
+    if (!saved || saved.currency !== currency) return;
+    saved.games.forEach(([id, v]) => gameCache.has(id) || gameCache.set(id, { at: v.at, prices: new Map(v.prices) }));
+    saved.cards.forEach(([hash, v]) => priceCache.has(hash) || priceCache.set(hash, v));
+  }
 
   async function loadBook(hash) {
     const hit = priceCache.get(hash);
@@ -1585,6 +1605,8 @@
     #sbc_panel .sbc-thumb img{width:100%;height:100%;object-fit:cover;display:block}
     #sbc_panel .sbc-thumb b{position:absolute;right:0;bottom:0;background:rgba(0,0,0,.8);font-size:10px;line-height:14px;padding:0 3px;color:#fff}
     #sbc_panel .sbc-card td{color:#8f98a0;font-size:12px;border:0;padding:2px 6px}
+    #sbc_panel .sbc-quick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:0 20px 16px}
+    #sbc_panel .sbc-quick:empty{display:none}
     #sbc_panel .sbc-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin:12px 0}
     #sbc_panel .sbc-foot b{font-size:18px;font-weight:400;color:#fff}
     #sbc_panel .sbc-foot .sbc-main{margin-left:auto}
@@ -1639,6 +1661,15 @@
     });
   }
 
+  // A Steam escreve o valor pendente dentro do campo do saldo: separa um do outro.
+  function walletTexts(el) {
+    const texts = [];
+    const walk = (node) => node.childNodes.forEach((n) => (n.nodeType === 3 ? n.textContent.trim() && texts.push(n.textContent.trim()) : walk(n)));
+    if (el) walk(el);
+    const at = texts.findIndex((t) => /\d/.test(t));
+    return at < 0 ? { balance: '', pending: '' } : { balance: texts[at], pending: texts.slice(at + 1).join(' ') };
+  }
+
   function readProfile() {
     const digits = (sel) => {
       const n = (document.querySelector(sel)?.textContent || '').replace(/\D/g, '');
@@ -1647,7 +1678,7 @@
     return {
       level: digits('.profile_xp_block .friendPlayerLevelNum'),
       xp: digits('.profile_xp_block_xp'),
-      balance: document.querySelector('#header_wallet_balance')?.textContent.trim() || '',
+      ...walletTexts(document.querySelector('#header_wallet_balance')),
     };
   }
 
@@ -1690,7 +1721,7 @@
       head.querySelectorAll('[data-tab]').forEach((b) => {
         b.textContent = names[b.dataset.tab];
         b.setAttribute('aria-selected', String(b.dataset.tab === st.tab));
-        b.disabled = !!st.busy;
+        b.disabled = !!st.busy && !st.auto;
       });
       const gear = head.querySelector('.sbc-gear');
       gear.title = L('Configurações', 'Settings');
@@ -1700,10 +1731,14 @@
     head.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (b?.dataset.tab) {
-        st.tab = b.dataset.tab;
-        st.error = '';
-        GM_setValue('sbc_tab', st.tab);
-        render();
+        if (b.dataset.tab === st.tab) return;
+        whenFree(() => {
+          st.tab = b.dataset.tab;
+          st.error = '';
+          GM_setValue('sbc_tab', st.tab);
+          render();
+          autoStart();
+        });
       } else if (b?.dataset.act === 'settings') {
         drawSettings();
         checkUpdate();
@@ -1757,6 +1792,7 @@
         ${segHtml('sbc_lang', L('Idioma', 'Language'), [['auto', L('Automático', 'Automatic')], ['pt', 'Português'], ['en', 'English']].map(([v, text]) => [v, v === now, text]))}
         ${segHtml('sbc_step', L('Bots por busca', 'Bots per search'), BOT_STEPS.map((n) => [n, n === botStep(), n]))}
         <label class="sbc-check"><input type="checkbox" name="sbc_fair" ${GM_getValue('sbc_fair') ? 'checked' : ''}> ${L('Esconder trocas em que eu dou cartas de maior valor', 'Hide trades where I give cards worth more')}</label>
+        <label class="sbc-check"><input type="checkbox" name="sbc_auto" ${wantsAuto() ? 'checked' : ''}> ${L('Calcular o próximo nível ao abrir a página', 'Work out the next level when the page opens')}</label>
         <label class="sbc-check"><input type="checkbox" name="sbc_others" ${wantsOthers() ? 'checked' : ''}> ${L('Incluir jogos que não tenho no cálculo do nível', 'Include games I don\'t have in the level calculation')}</label>
         <div class="sbc-wide"><b>${L('Meus bots', 'My bots')} (${mine.length})</b>
           <p class="sbc-muted">${L('Sua lista de bots ou pessoas com quem prefere trocar cartas. A busca de trocas começa por eles e depois segue para a lista pública do ASF STM. Cole o link de troca de cada um, um por linha.', 'Your own list of bots or people you prefer to trade cards with. The trade search starts with them, then moves on to the public ASF STM list. Paste the trade link of each one, one per line.')}</p>
@@ -1813,6 +1849,7 @@
         render();
         drawSettings();
       } else if (t.name === 'sbc_step') GM_setValue('sbc_bot_step', Number(t.value));
+      else if (t.name === 'sbc_auto') GM_setValue('sbc_auto', t.checked);
       else if (t.name === 'sbc_others') {
         GM_setValue('sbc_others', t.checked);
         // Um cálculo em andamento termina com a escolha anterior.
@@ -1889,6 +1926,29 @@
       fees: null,
       sets: {},
       setsNote: false,
+      auto: false, // cálculo que começou sozinho: qualquer clique da pessoa passa na frente
+      autoDone: false,
+      interrupted: false,
+      early: null, // plano já completo, enquanto a busca por opções mais baratas continua
+    };
+    const currency = (profile.balance || '').replace(/[\d.,\s]/g, '');
+    restorePrices(currency);
+    // Encerra o cálculo automático antes de atender a pessoa.
+    const whenFree = async (fn) => {
+      if (st.busy && st.auto) {
+        st.stop = true;
+        st.interrupted = true;
+        while (st.busy) await sleep(50);
+        st.interrupted = false;
+      }
+      fn();
+    };
+    const autoStart = () => {
+      if (st.autoDone || st.busy || st.tab !== 'level' || !wantsAuto() || setsToClose() <= 0) return;
+      st.autoDone = true;
+      if (Date.now() - (GM_getValue('sbc_blocked') || 0) < PRICE_TTL_MS) return;
+      st.auto = true;
+      calculate();
     };
     const others = new Set(); // jogos de fora da lista, postos pelo último cálculo
     // Falha aqui não impede o resto: o painel avisa que as ordens ficaram de fora.
@@ -1991,6 +2051,7 @@
       st.busy = L('Lendo insígnias...', 'Reading badges...');
       st.stop = false;
       st.searching = true;
+      if (!resumed) st.early = null;
       render();
       if (!resumed) await Promise.all([refreshOrders(), refreshList()]);
       const analyzed = st.limit;
@@ -2050,8 +2111,19 @@
           if (st.stop) break;
           at += step.length;
           st.limit = Math.max(st.limit, at);
+          // Com um plano completo e de preço certo, a compra já é liberada. A busca segue.
+          if (at >= analyzed && st.mode === 'now' && !plan().missingSets && couldImprove()) {
+            await runBatches(unconfirmed(), async (hash) => {
+              const book = await loadBook(hash);
+              if (book) st.books[hash] = book;
+            });
+            if (st.stop) break;
+            const now = plan();
+            st.early = now.missingSets || unconfirmed().length ? null : now;
+            drawQuick();
+          }
         } while (at < analyzed || couldImprove());
-        st.calculated = true;
+        st.calculated = !st.interrupted;
       } catch (e) {
         // Sem isso, o painel seguiria consultando a Steam para confirmar preços.
         st.calculated = false;
@@ -2060,7 +2132,9 @@
             ? L('A Steam limitou as consultas. Espere alguns minutos e calcule de novo; o que já foi lido fica guardado.', 'Steam limited the requests. Wait a few minutes and calculate again; what was already read is kept.')
             : L('Não foi possível consultar a Steam. Tente de novo.', 'Could not reach Steam. Try again.');
       }
+      savePrices(currency);
       st.searching = false;
+      st.early = null;
       st.busy = '';
       render();
     }
@@ -2080,8 +2154,9 @@
       render();
       try {
         let before = 0;
-        for (let left = unconfirmed(); left.length; left = unconfirmed()) {
+        for (let left = unconfirmed(); left.length && !st.interrupted; left = unconfirmed()) {
           await runBatches(left, async (hash) => {
+            if (st.interrupted) return;
             st.books[hash] = await loadBook(hash).catch((e) => {
               if (e instanceof BlockedError) throw e;
               return null;
@@ -2093,7 +2168,8 @@
           before += left.length;
         }
         // O preço confirmado pode encarecer o plano: aí as insígnias restantes voltam a valer a consulta.
-        if (!paused && couldImprove()) return calculate(true);
+        if (st.interrupted) st.calculated = false;
+        else if (!paused && couldImprove()) return calculate(true);
       } catch (e) {
         st.calculated = false;
         st.error =
@@ -2101,9 +2177,29 @@
             ? L('A Steam limitou as consultas. Espere alguns minutos e calcule de novo; o que já foi lido fica guardado.', 'Steam limited the requests. Wait a few minutes and calculate again; what was already read is kept.')
             : L('Não foi possível consultar a Steam. Tente de novo.', 'Could not reach Steam. Try again.');
       }
+      savePrices(currency);
       st.busy = '';
       render();
     }
+
+    // Atalho de compra no alto do painel.
+    function quickHtml() {
+      const p = st.early || (st.calculated && !st.busy && setsToClose() > 0 ? plan() : null);
+      if (!p || !p.picks.some((x) => x.items.length)) return '';
+      const rest = offersOf('level').length > 0;
+      const label = p.missingSets
+        ? L('Abrir compra na Steam', 'Open purchase on Steam')
+        : `${st.mode === 'order'
+          ? L(`Criar ordens para o nível ${st.target}`, `Place orders for level ${st.target}`)
+          : rest ? L(`Comprar o restante para o nível ${st.target}`, `Buy the rest for level ${st.target}`) : L(`Comprar para o nível ${st.target}`, `Buy for level ${st.target}`)}: ${money(p.total)}`;
+      return `<button class="sbc-main" data-act="buy">${label}</button>${st.links
+        .map((u, i) => `<a href="${escapeHtml(u)}" target="_blank">${L('Parte', 'Part')} ${i + 1} ${L('de', 'of')} ${st.links.length}</a>`).join(' ')}
+        <span class="sbc-muted">${st.early && st.busy ? L('Já dá para comprar. A busca por opções mais baratas continua.', 'You can already buy. The search for cheaper options goes on.') : L('Você confere e confirma na página da Steam.', 'You review and confirm on the Steam page.')}</span>`;
+    }
+    const drawQuick = () => {
+      const el = root.querySelector('.sbc-quick');
+      if (el) el.innerHTML = quickHtml();
+    };
 
     function buy(picks) {
       const items = picks.flatMap((p) => p.items.map((c) => ({ hash: c.hash, qty: c.need, price: c.price })));
@@ -2543,7 +2639,6 @@
       if (!st.calculated) return '';
       let html = `<p>${ready} ${L('Sets novos a completar:', 'New sets to complete:')} <b>${toBuy}</b>.</p>`;
       if (p.picks.length) {
-        const hasItems = p.picks.some((x) => x.items.length);
         html += `<table><tr><th>${L('Jogo', 'Game')}</th><th>Sets</th><th>${L('Cartas a comprar', 'Cards to buy')}</th><th class="sbc-num">${st.mode === 'now' ? L('Comprar agora', 'Buy now') : L('Criar ordem', 'Place an order')}</th><th></th></tr>`;
         p.picks.forEach(({ badge, sets, items, cost, waiting }) => {
           const id = escapeHtml(badge.id);
@@ -2571,14 +2666,10 @@
         html += `</table><div class="sbc-foot"><b>Total: ${money(p.total)}</b>`;
         if (waiting.length) html += `<span class="sbc-muted">${L('Em ordens abertas:', 'In open orders:')} ${money(sum(waiting.map((c) => c.wait * c.order.price)))}</span>`;
         if (profile.balance) html += `<span class="sbc-muted">${L('Saldo:', 'Balance:')} ${escapeHtml(profile.balance)}</span>`;
+        if (profile.pending) html += `<span class="sbc-muted">${escapeHtml(profile.pending)}</span>`;
         const saved = mainOf('level').length ? plan([]) : null;
         if (saved && saved.missingSets === p.missingSets && saved.total > p.total)
           html += `<span>${L('Economia com as trocas:', 'Saved with trades:')} ${money(saved.total - p.total)}</span>`;
-        if (hasItems)
-          html += `<button class="sbc-main" data-act="buy">${offersOf('level').length ? L('Comprar o restante na Steam', 'Buy the rest on Steam') : L('Abrir compra na Steam', 'Open purchase on Steam')}</button>`;
-        html += st.links
-          .map((u, i) => `<a href="${escapeHtml(u)}" target="_blank">${L('Parte', 'Part')} ${i + 1} ${L('de', 'of')} ${st.links.length}</a>`)
-          .join(' ');
         html += '</div>';
         if (waiting.length)
           html += `<p class="sbc-warn">${L('Os sets com ordem aberta só fecham quando a ordem for atendida.', 'Sets with an open order are only complete once the order is filled.')} ${ORDERS_LINK()}</p>`;
@@ -2622,7 +2713,8 @@
       drawHead();
       // Qualquer mudança que traga ao plano um preço só estimado passa pela confirmação.
       if (st.tab === 'level' && st.calculated && !st.busy && setsToClose() > 0 && unconfirmed().length) return void confirmPrices();
-      const off = st.busy ? 'disabled' : '';
+      if (!st.busy) st.auto = false;
+      const off = st.busy && !st.auto ? 'disabled' : '';
       const seg = (name, legend, options) => segHtml(name, legend, options, off);
       const readyTotal = loaded().reduce((sum, b) => sum + readySets(b), 0);
       const toBuy = needed() - (st.useReady ? Math.min(readyTotal, needed()) : 0);
@@ -2642,8 +2734,9 @@
           ${seg('sbc_mode', L('Como comprar', 'How to buy'), [['now', st.mode === 'now', L('Pelo menor preço', 'Lowest price')], ['order', st.mode === 'order', L('Criar ordem', 'Place an order')]])}
           <span class="sbc-busy sbc-muted">${escapeHtml(st.busy)}</span>
           ${st.searching ? `<button data-act="stop">${L('Parar', 'Stop')}</button>` : ''}
-          <button class="sbc-calc" data-act="calc" ${off || (toBuy === 0 ? 'disabled' : '')}>${L('Calcular preços', 'Calculate prices')}</button>
+          <button class="sbc-calc" data-act="calc" ${st.busy || toBuy === 0 ? 'disabled' : ''}>${L('Calcular preços', 'Calculate prices')}</button>
         </div>
+        <div class="sbc-quick">${quickHtml()}</div>
         <div class="sbc-result">${st.error ? `<p class="sbc-warn">${escapeHtml(st.error)}</p>` : ''}${st.busy ? (st.trading ? offersHtml() : '') : (st.calculated ? ordersNote() : '') + resultHtml() + offersHtml()}</div>`;
       markRows(rows, details, (raw) => {
         const [d] = applyOrders([raw], st.orders);
@@ -2670,8 +2763,8 @@
       }, 50);
     });
 
-    root.addEventListener('change', (e) => {
-      const t = e.target;
+    root.addEventListener('change', (e) => whenFree(() => onChange(e.target)));
+    function onChange(t) {
       if (t.dataset.act === 'target') {
         setTarget(parseInt(t.value, 10));
       } else if (t.name === 'sbc_ready') {
@@ -2699,11 +2792,15 @@
       // Sair do campo clicando num botão: redesenhar agora engoliria o clique.
       if (pointerDown) redrawPending = true;
       else render();
-    });
+    }
 
     root.addEventListener('click', (e) => {
       const t = e.target.closest('button');
       if (!t) return;
+      if (['buy', 'stop'].includes(t.dataset.act)) onClick(t);
+      else whenFree(() => onClick(t));
+    });
+    function onClick(t) {
       const { act, open, exclude, offer, drop, ignore, anyway, copy, list, sell: sellKey } = t.dataset;
       if (offer) openOffer(offer);
       else if (drop || ignore) {
@@ -2762,27 +2859,29 @@
       } else if (act === 'calc') calculate();
       else if (act === 'more') calculate();
       else if (act === 'buy') {
-        const urls = buy(plan().picks);
+        const urls = buy((st.early || plan()).picks);
+        // Quem já foi comprar não precisa que a busca siga.
+        st.stop = true;
         if (urls.length === 1) window.open(urls[0], '_blank');
         else {
           st.links = urls;
-          render();
+          drawQuick();
         }
       }
-    });
+    }
     render();
 
     // As insígnias das propostas abertas podem não ter sido lidas ainda: sem isso, uma troca concluída segue na lista.
     const inOffers = rows.filter((r) => !details.has(r.id) && st.offers.some((o) => o.swaps.some((w) => w.badgeId === r.id)));
-    if (inOffers.length)
-      runBatches(inOffers, async (r) => {
+    if (!inOffers.length) autoStart();
+    else runBatches(inOffers, async (r) => {
         const d = await loadBadge(r, true);
         if (d) details.set(d.id, d);
       }).then(() => {
         st.offers = settleOffers(st.offers, details);
         saveOffers();
         if (!st.busy) render();
-      }).catch(() => {});
+      }).catch(() => {}).then(autoStart);
   }
 
   // ─── Página de compra múltipla ────────────────────────────────────────────
@@ -3038,7 +3137,7 @@
       xpForLevel, setsForLevel, readySets, maxNewSets, cardsForNewSets, toBook, buyNowPrice,
       orderPrice, unitPrice, newSetCost, planSets, parseMoney, formatLike, buildMultibuyUrls,
       isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, scriptJson,
-      cardsOnOrder, parseOrders, applyOrders, spareSummary, cardLines, inventoryGames, quickPrice, receivedFrom, parseFees, marketableCards, buildMultisellUrls, fillMultisell, fitsOffers, arrangeOffers, tradeSets, tradeTargets, nextGroup, losesValue, canBeat, parseSetPrices, otherGames, byLikelyCost, moneyRate, maxedGames, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, parseProfiles, isNewer, reportItems, reportText, reportCsv, withFavorites,
+      cardsOnOrder, parseOrders, applyOrders, spareSummary, cardLines, inventoryGames, quickPrice, receivedFrom, parseFees, marketableCards, buildMultisellUrls, fillMultisell, fitsOffers, arrangeOffers, tradeSets, tradeTargets, nextGroup, losesValue, canBeat, parseSetPrices, otherGames, byLikelyCost, moneyRate, maxedGames, walletTexts, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, parseProfiles, isNewer, reportItems, reportText, reportCsv, withFavorites,
       parseBadgeInfo, fillTrade,
     };
   } else if (location.pathname.startsWith('/market/multibuy')) runMultibuy();

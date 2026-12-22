@@ -53,6 +53,8 @@ If that page doesn't open, click the Tampermonkey icon, choose **Create a new sc
    - **Place an order**: offers 0.01 more than the highest current order. It is usually cheaper, but someone has to sell to you. You can change the amount under **see prices**.
 4. Click **Calculate prices**.
 
+When the page opens, the panel works out the next level by itself. As soon as there is a full plan, **Buy for level** appears with the amount, and the search for cheaper options goes on. You can change the level or switch tabs without waiting. To calculate only when you ask, turn the option off under the gear icon.
+
 If your complete sets are enough, the panel tells you there is nothing to buy.
 
 **Games you don't have:** Steam lets you craft their badges, as long as you have the cards. They join the plan when they are cheaper than yours, marked "outside your list". To leave them out, turn the option off under the gear icon.
@@ -113,12 +115,13 @@ Click the gear at the top of the panel. The options open in a window; close it w
 - **Language:** automatic, Portuguese or English.
 - **Bots per search:** 25, 50 or 100. With more bots the search takes longer, and Steam may limit the requests.
 - **Hide trades where I give cards worth more.**
+- **Work out the next level when the page opens:** on by default. Prices already read are kept for 10 minutes.
 - **Include games I don't have in the level calculation:** on by default.
 - **My bots:** your own list of bots or people you prefer to trade cards with. Paste the trade link of each one, one per line. The search starts with them, then moves on to the public ASF STM list.
 - **Ignored bots:** they are left out of the next searches, even if they are in My bots. Click **ignore bot** next to a trade that was found, or paste a profile link, a trade link or a SteamID64 in the window, one per line. To undo it, click **stop ignoring**.
 
 ### Buy what is missing
-1. Click **Open purchase on Steam**, or **Buy the rest on Steam** if there are trades.
+1. Click **Buy for level**, or **Buy the rest** if there are trades, or **Place orders** if you chose that option. Each Steam page takes up to 100 different cards; above that, the panel splits it into parts.
 2. Check the cards, quantities, prices and total.
 3. Confirm the purchase on Steam's page.
 
@@ -144,6 +147,7 @@ You can download it as a spreadsheet (.csv), text (.txt) or .md, or copy it as t
 | The offer stopped halfway | Click **Continue** to pick up where it stopped, or choose another bot |
 | A card has no price in the sale | There is no listing for it right now or, in quick sell, not enough buy orders. Type a price or choose the other option |
 | "The chosen prices expired" | The prices on screen are the ones Steam suggests. Go back to the panel and open the sale again |
+| The purchase or sale page shows a communication error | It is a temporary Steam failure. Reload the page |
 | The bot declined | It may no longer have the card. Click **it didn't work** and look for another one |
 
 ## Update

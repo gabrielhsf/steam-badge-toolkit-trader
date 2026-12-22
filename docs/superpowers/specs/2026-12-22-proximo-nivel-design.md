@@ -68,3 +68,9 @@ Mostrar quanto falta para o nível desejado e o jeito mais barato de chegar lá,
 - **Conversão:** a moeda da conta é estimada pelos jogos já consultados, usando um valor baixo entre eles, com folga de 20% (set inteiro) ou 40% (parte das cartas), para não descartar um jogo barato por engano.
 - Sem a lista, o cálculo segue como antes. A opção fica na engrenagem, ligada por padrão.
 - **SteamDB descartado:** não oferece consulta pública para isso.
+
+## Cálculo ao abrir a página (pedido posterior)
+- Começa sozinho na aba do próximo nível e libera a compra no primeiro plano completo com preços confirmados. A busca segue até o usuário comprar ou o cálculo terminar.
+- Qualquer ação da pessoa interrompe o cálculo automático. Depois de um limite da Steam, ele espera 10 minutos.
+- Preços ficam guardados por 10 minutos entre recargas. As cartas da pessoa são sempre relidas, para não repetir uma compra.
+- **Limite da Steam, verificado em 22/12/2026:** 100 cartas diferentes por página de compra; com 101 ela recusa. Na venda, uma lista de 134 também foi recusada, e usamos o mesmo teto.

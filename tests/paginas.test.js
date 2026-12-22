@@ -59,8 +59,8 @@ test('nome com </script> não quebra a página de exportação', () =>
   assert.ok(!s.scriptJson('</script>').includes('</')));
 
 // Roda o script inteiro numa página simulada, com a Steam falsa.
-async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {}, orders = [], inventory = [], second = false, sets = null } = {}) {
-  const html = `<script>g_steamID = "76561198000000009";</script><div id="global_actions"><a class="user_avatar" href="https://steamcommunity.com/id/eu/"></a></div><a id="header_wallet_balance">R$ 1,03</a>
+async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {}, orders = [], inventory = [], second = false, sets = null, wallet = 'R$ 1,03' } = {}) {
+  const html = `<script>g_steamID = "76561198000000009";</script><div id="global_actions"><a class="user_avatar" href="https://steamcommunity.com/id/eu/"></a></div><a id="header_wallet_balance">${wallet}</a>
     <div class="profile_xp_block"><span class="friendPlayerLevelNum">76</span><span class="profile_xp_block_xp">XP ${xp}</span></div>
     <div class="profile_badges_header"></div>${row(10, 'Pronto', 2, 2)}${row(20, 'Barato', 1, 2)}${trade ? row(40, 'Repetidas', 1, 2) : ''}${many}
     <div class="profile_paging"><span class="page_current">1</span><a class="pagelink">2</a></div>`;
@@ -70,7 +70,7 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
   const opened = [];
   const a_req = [];
   const setReq = [];
-  const store = { sbc_lang: 'pt', ...saved };
+  const store = { sbc_lang: 'pt', sbc_auto: false, ...saved };
   const ok = (t) => ({ ok: true, status: 200, text: async () => t });
   w.fetch = async (u) => {
     calls.push(u);
@@ -672,4 +672,80 @@ test('sem a lista de preços, o cálculo segue com as insígnias da pessoa', asy
   await a.calc();
   assert.match(a.text(), /Total: R\$ 0,25/);
   assert.match(a.text(), /Não foi possível ler a lista de preços do Steam Card Exchange/);
+});
+
+const AUTO = { sbc_auto: undefined };
+const calm = (a) => a.until(() => !a.d.querySelector('.sbc-busy')?.textContent);
+
+test('ao abrir: calcula sozinho e libera a compra em um clique', async () => {
+  const a = await app({ saved: AUTO });
+  await a.until(() => a.d.querySelector('[data-act=buy]'));
+  await calm(a);
+  assert.match(a.d.querySelector('[data-act=buy]').textContent, /Comprar para o nível 77: R\$ 0,25/);
+  assert.equal(a.opened.length, 0, 'não abre a compra sozinho');
+  a.click('[data-act=buy]');
+  assert.equal(a.opened.length, 1);
+  const prices = (x) => x.calls.filter((u) => u.includes('/market/orderbook')).length;
+  assert.ok(prices(a) > 0);
+  const again = await app({ saved: { ...AUTO, sbc_prices: a.store.sbc_prices } });
+  await again.until(() => again.d.querySelector('[data-act=buy]'));
+  await calm(again);
+  assert.ok(prices(again) < prices(a), 'aproveita os preços lidos há pouco');
+  assert.ok(again.calls.some((u) => u.includes('/gamecards/20/')), 'as cartas são relidas');
+});
+
+test('ao abrir: não calcula na aba de trocas, com sets suficientes ou logo após um limite', async () => {
+  for (const opts of [{ saved: { ...AUTO, sbc_tab: 'trades' } }, { saved: AUTO, xp: '33,539' }, { saved: { ...AUTO, sbc_blocked: Date.now() } }]) {
+    const a = await app(opts);
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(a.calls.filter((u) => u.includes('/market/')).length, 0);
+  }
+});
+
+test('cálculo automático cede a vez: trocar de aba e mudar o nível funcionam na hora', async () => {
+  const many = Array.from({ length: 60 }, (_, i) => row(100 + i, `J${i}`, i < 30 ? 1 : 0, 2)).join('');
+  const a = await app({ saved: AUTO, many });
+  await a.until(() => /Lendo|Consultando/.test(a.d.querySelector('.sbc-busy')?.textContent || ''));
+  assert.equal(a.d.querySelector('[data-tab=trades]').disabled, false);
+  a.pick('[data-act=target]', '78');
+  await calm(a);
+  await a.until(() => a.d.querySelector('[data-act=target]')?.value === '78');
+  assert.equal(a.d.querySelector('[data-act=buy]'), null, 'o plano antigo não vale para o novo nível');
+  await a.calc();
+  assert.match(a.d.querySelector('[data-act=buy]').textContent, /nível 78/);
+
+  const b = await app({ saved: AUTO, many });
+  await b.until(() => b.d.querySelector('.sbc-busy')?.textContent);
+  b.click('[data-tab=trades]');
+  await b.until(() => b.store.sbc_tab === 'trades');
+  assert.match(b.text(), /Buscar nos bots do ASF STM/);
+});
+
+test('compra liberada antes do fim abre o plano mostrado e encerra a busca', async () => {
+  // Os primeiros jogos são caros, e o preço baixo de uma carta mantém a busca aberta.
+  const many = Array.from({ length: 60 }, (_, i) => row(100 + i, `J${i}`, i < 30 ? 1 : 0, 2)).join('');
+  const a = await app({ saved: AUTO, many, book: { '20-D': 95, '30-E': 97, '100-Y': 10, '101-Y': 90 } , xp: '33,439' });
+  const el = await a.until(() => a.d.querySelector('[data-act=buy]'));
+  const total = el.textContent.match(/R\$ ([\d,]+)/)[1];
+  el.click();
+  assert.equal(a.opened.length, 1);
+  const cents = Object.values(a.store.sbc_pending.items).reduce((s2, i) => s2 + i.qty * i.price, 0);
+  assert.equal((cents / 100).toFixed(2).replace('.', ','), total);
+  await calm(a);
+});
+
+test('saldo com valor pendente: aparece uma vez e não contamina os outros valores', async () => {
+  for (const wallet of ['R$ 42,66<br><span>Pendente: R$ 7,43</span>', 'R$ 42,66<span>Pendente: R$ 7,43</span>']) {
+    const a = await app({ wallet });
+    await a.calc();
+    assert.equal(a.text().match(/Pendente/g).length, 1);
+    assert.match(a.text(), /Total: R\$ 0,25\s*Saldo: R\$ 42,66\s*Pendente: R\$ 7,43/);
+    assert.doesNotMatch(a.d.querySelector('[data-act=buy]').textContent, /Pendente/);
+  }
+});
+
+test('compra: até 100 cartas diferentes vão em um link só', () => {
+  const items = (n) => Array.from({ length: n }, (_, i) => ({ hash: `1-${i}`, qty: 1 }));
+  assert.equal(s.buildMultibuyUrls(items(100), 't').length, 1);
+  assert.equal(s.buildMultibuyUrls(items(101), 't').length, 2);
 });
