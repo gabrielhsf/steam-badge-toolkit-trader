@@ -37,3 +37,11 @@ test('insígnias no nível máximo não voltam como jogo de fora', () => {
   const row = (id, xp, q = '') => `<div class="badge_row"><a class="badge_row_overlay" href="https://steamcommunity.com/id/eu/gamecards/${id}/${q}"></a><div>Level 5, ${xp} XP</div></div>`;
   assert.deepEqual(s.maxedGames(new JSDOM(row(1, 500) + row(2, 300) + row(3, 500, '?border=1')).window.document), ['1']);
 });
+
+test('grupos de jogos para consultar preços: no máximo 10, sem misturar brilhantes', () => {
+  const b = (id, foil = false) => ({ id: foil ? `${id}-foil` : `${id}`, appid: `${id}`, foil });
+  const groups = s.searchGroups([b(1), b(1, true), ...Array.from({ length: 11 }, (_, i) => b(i + 2))]);
+  assert.deepEqual(groups.map((g) => g.length), [10, 2, 1]);
+  assert.deepEqual(groups[2].map((x) => x.id), ['1-foil']);
+  assert.deepEqual(s.searchGroups([]), []);
+});

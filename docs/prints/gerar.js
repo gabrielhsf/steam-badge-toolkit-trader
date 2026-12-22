@@ -46,8 +46,7 @@ function fake(lang, shot, version) {
     const price = (id, i) => known[id][1] + ((i * 7) % 5);
     const [first, second] = JSON.parse(url.searchParams.get('qp'));
     if (url.searchParams.get('q') === 'Search') {
-      const id = first.filters.Game[0].slice(4);
-      const all = known[id][0].map((_, i) => ({ strHash: hash(id, i), strMinSellSubtotal: `R$ 0,${price(id, i)}` }));
+      const all = first.filters.Game.map((app) => app.slice(4)).flatMap((id) => known[id][0].map((_, i) => ({ strHash: hash(id, i), strMinSellSubtotal: `R$ 0,${price(id, i)}` })));
       return ok({ data: { results: all, total_count: all.length } });
     }
     const [id, label] = second.split('-');

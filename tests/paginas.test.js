@@ -106,7 +106,7 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
     if (url.searchParams.get('q') === 'Search') {
       if (search === null) return { ok: false, status: 500, text: async () => '' };
       const [q] = JSON.parse(url.searchParams.get('qp'));
-      const all = Object.entries(search).filter(([h]) => `app_${h.split('-')[0]}` === q.filters.Game[0]);
+      const all = Object.entries(search).filter(([h]) => q.filters.Game.includes(`app_${h.split('-')[0]}`));
       return ok(JSON.stringify({ data: { eResult: 1, start: q.start, total_count: all.length,
         results: all.slice(q.start, q.start + 1).map(([strHash, c]) => ({ strHash, strMinSellSubtotal: `R$${(c / 100).toFixed(2)}` })) } }));
     }
@@ -906,4 +906,25 @@ test('lista de insígnias: conta as cartas pelo texto, porque a Steam mostra só
     assert.deepEqual([b.owned, b.missing, b.ready], [8, 7, false], info);
   }
   assert.deepEqual([read('3 of 6 cards collected for next level').missing, read('Ready', 5).ready, read('').missing], [3, true, 1]);
+});
+
+test('preços: vários jogos por consulta, cada carta no seu jogo', async () => {
+  const many = Array.from({ length: 20 }, (_, i) => row(100 + i, `J${i}`, 1, 2)).join('');
+  const search = { '10-A (Trading Card)': 45, '10-B (Trading Card)': 45, '20-D': 95, '30-E': 97 };
+  for (let i = 0; i < 20; i++) search[`${100 + i}-Y`] = i === 13 ? 7 : 80;
+  const games = (a) => a.calls.filter((u) => u.includes('q=Search')).map((u) => JSON.parse(new URL(u).searchParams.get('qp'))[0]);
+
+  const a = await app({ many, search, book: { '113-Y': 7 } });
+  await a.calc();
+  assert.match(a.text(), /J13/, 'o mais barato entra no plano');
+  assert.match(a.text(), /Total: R\$ 0,07/);
+  assert.ok(games(a).some((q) => q.filters.Game.length === 10));
+  assert.ok(games(a).every((q) => q.count === 100 && q.filters.Game.length <= 10));
+
+  // Se a Steam recusar o grupo, os jogos são consultados um por um e o resultado é o mesmo.
+  const b = await app({ many, search, book: { '113-Y': 7 }, fail: (url) => url.searchParams.get('q') === 'Search' &&
+    JSON.parse(url.searchParams.get('qp'))[0].filters.Game.length > 1 && { ok: false, status: 500, text: async () => '' } });
+  await b.calc();
+  assert.match(b.text(), /Total: R\$ 0,07/);
+  assert.ok(games(b).some((q) => q.filters.Game.length === 1));
 });

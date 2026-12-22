@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.16.2
+// @version      5.17.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.16.2';
+  const VERSION = '5.17.0';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -52,6 +52,8 @@
   const PRICE_TTL_MS = 10 * 60 * 1000;
   const PENDING_TTL_MS = 15 * 60 * 1000;
   const ANALYZE_STEP = 25;
+  // Jogos por consulta de preço: com 10, as cartas quase sempre cabem em uma página de 100.
+  const GAMES_PER_SEARCH = 10;
   const ITEMS_PER_PURCHASE = 100; // a Steam recusa mais de 100 cartas diferentes por página
   const BOTS_URL = 'https://asf.justarchi.net/Api/Listing/Bots';
   const SETS_URL = 'https://www.steamcardexchange.net/api/request.php?GetBadgePrices_Guest';
@@ -1065,26 +1067,37 @@
     return null;
   }
 
-  // Preço estimado de todas as cartas de um jogo com uma consulta (10 cartas por página).
+  // Separa os jogos em grupos para a consulta de preços. Cartas comuns e brilhantes não se misturam.
+  function searchGroups(badges, size = GAMES_PER_SEARCH) {
+    return [false, true].flatMap((foil) => {
+      const same = badges.filter((b) => !!b.foil === foil);
+      return Array.from({ length: Math.ceil(same.length / size) }, (_, i) => same.slice(i * size, (i + 1) * size));
+    });
+  }
+
+  // Preço estimado de todas as cartas de um grupo de jogos (até 100 cartas por página).
   // Pode estar centavos atrasado: o que entra no plano é confirmado com loadBook.
   const gameCache = new Map();
-  async function loadGamePrices(badge) {
-    const hit = gameCache.get(badge.id);
-    if (hit && Date.now() - hit.at < PRICE_TTL_MS) return hit.prices;
-    const prices = new Map();
-    for (let start = 0, total = 1; start < total && start < 60; ) {
+  async function loadGroupPrices(badges) {
+    const byApp = new Map(badges.map((b) => [String(b.appid), new Map()]));
+    for (let start = 0, total = 1; start < total && start < 60 * badges.length; ) {
       const res = await marketQuery('actions', 'Search', {
-        appid: 753, strQuery: '', start,
-        filters: { Game: [`app_${badge.appid}`], item_class: ['item_class_2'], cardborder: [`cardborder_${badge.foil ? 1 : 0}`] },
+        appid: 753, strQuery: '', start, count: 100,
+        filters: { Game: badges.map((b) => `app_${b.appid}`), item_class: ['item_class_2'], cardborder: [`cardborder_${badges[0].foil ? 1 : 0}`] },
       });
       const results = (res && res.results) || [];
       if (!results.length) break;
-      results.forEach((x) => prices.set(x.strHash, parseMoney(x.strMinSellSubtotal || '')));
+      // O nome no Mercado começa com o número do jogo: "220-Carta".
+      results.forEach((x) => byApp.get(x.strHash.split('-')[0])?.set(x.strHash, parseMoney(x.strMinSellSubtotal || '')));
       total = res.total_count || 0;
       start += results.length;
     }
-    gameCache.set(badge.id, { at: Date.now(), prices });
-    return prices;
+    badges.forEach((b) => gameCache.set(b.id, { at: Date.now(), prices: byApp.get(String(b.appid)) }));
+  }
+
+  async function loadGamePrices(badge) {
+    if (!hasGamePrices(badge)) await loadGroupPrices([badge]);
+    return gameCache.get(badge.id).prices;
   }
 
   const hasGamePrices = (badge) => Date.now() - (gameCache.get(badge.id)?.at || 0) < PRICE_TTL_MS;
@@ -2139,8 +2152,13 @@
           const games = loaded().filter((d) => (ids.has(d.id) || (at === 0 && !later.has(d.id))) && maxNewSets(d) > 0);
           const loose = [];
           for (const badge of games.filter(hasGamePrices)) await priceGame(badge, loose);
-          await runBatches(games.filter((d) => !hasGamePrices(d)), async (badge) => {
-            if (!st.stop) await priceGame(badge, loose);
+          await runBatches(searchGroups(games.filter((d) => !hasGamePrices(d))), async (group) => {
+            if (st.stop) return;
+            // Se o grupo falhar, priceGame consulta os jogos um por um.
+            await loadGroupPrices(group).catch((e) => {
+              if (e instanceof BlockedError) throw e;
+            });
+            for (const badge of group) if (!st.stop) await priceGame(badge, loose);
           }, (done, total) => progress(at)(Math.floor((step.length * done) / total)));
           // Cartas que a busca não trouxe: consulta uma por uma.
           await runBatches(loose, async ({ badge, card }) => {
@@ -3254,7 +3272,7 @@
       orderPrice, unitPrice, newSetCost, planSets, parseMoney, formatLike, buildMultibuyUrls,
       isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, scriptJson,
       cardsOnOrder, parseOrders, applyOrders, spareSummary, cardLines, inventoryGames, quickPrice, receivedFrom, parseFees, marketableCards, buildMultisellUrls, fillMultisell, fitsOffers, arrangeOffers, tradeSets, tradeTargets, nextGroup, losesValue, canBeat, parseSetPrices, otherGames, byLikelyCost, moneyRate, maxedGames, walletTexts, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, parseProfiles, isNewer, reportItems, reportText, reportCsv, withFavorites,
-      parseBadgeInfo, fillTrade,
+      parseBadgeInfo, fillTrade, searchGroups,
     };
   } else if (location.pathname.startsWith('/market/multibuy')) runMultibuy();
   else if (location.pathname.startsWith('/market/multisell')) runMultisell();
