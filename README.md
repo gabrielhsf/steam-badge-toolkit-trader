@@ -2,7 +2,7 @@
 
 **Português** | [English](README.en.md)
 
-Script para a página de insígnias da Steam. Ele mostra quanto falta para o nível que você quer e o caminho mais barato para chegar lá: usar os sets que você já tem, trocar cartas repetidas com bots ou comprar as que faltam. Se você não liga para o nível, use só a aba de trocas.
+Script para a página de insígnias da Steam. Ele mostra quanto falta para o nível que você quer e o caminho mais barato para chegar lá: usar os sets que você já tem, trocar cartas repetidas com bots ou comprar as que faltam. Também ajuda a vender as que sobram. Se você não liga para o nível, use só a aba de trocas.
 
 **O script nunca compra, vende nem envia trocas sozinho.** Ele prepara tudo, e você confere e confirma na página da Steam.
 
@@ -71,6 +71,8 @@ Se você só quer trocar, abra a aba **Trocar repetidas**: ela não pede nível 
 
 Para trocar e subir de nível, calcule os preços na aba **Próximo nível** e clique em **Buscar trocas**. As cartas trocadas saem da compra.
 
+As cartas dos seus sets prontos nunca são oferecidas em troca, e insígnias no nível máximo ficam de fora da busca.
+
 #### Ver as suas repetidas
 
 ![Resumo das repetidas, com jogos de exemplo](docs/prints/repetidas-pt.png)
@@ -94,9 +96,9 @@ Clique em **Ver minhas repetidas** para separar as cartas em dois grupos, sem co
 3. Marque as cartas e ajuste as quantidades. O painel mostra quanto você recebe, já sem as taxas.
 4. Clique em **Abrir venda na Steam**, confira tudo e confirme por lá. A Steam pode pedir a confirmação no celular.
 
-As taxas têm um valor mínimo e pesam mais em carta barata. Cartas em propostas de troca abertas, ou que o Mercado não aceita, ficam de fora.
+As taxas têm um valor mínimo e pesam mais em carta barata. As cartas dos seus sets prontos, as que estão em propostas de troca abertas e as que o Mercado não aceita ficam de fora.
 
-As cartas dos seus sets prontos nunca são oferecidas, e insígnias no nível máximo ficam de fora.
+Cada venda leva até 60 cartas diferentes. Depois de vender, recarregue a página de insígnias para atualizar a lista.
 
 ### Configurar
 
@@ -135,6 +137,8 @@ Dá para baixar em planilha (.csv), texto (.txt) ou .md, ou copiar como texto. N
 | "A Steam limitou as consultas" | Espere alguns minutos e tente de novo. O que já foi lido fica guardado enquanto a página estiver aberta |
 | Nenhuma troca encontrada | Clique em "Buscar mais trocas" (ou "Buscar em mais bots", na aba do nível) ou compre as cartas |
 | A proposta parou no meio | Clique em "Continuar" para retomar de onde parou, ou escolha outro bot |
+| Uma carta aparece sem preço na venda | Não há anúncio dela no momento ou, na venda rápida, faltam ordens de compra. Digite um preço ou escolha a outra opção |
+| "Os valores escolhidos venceram" | Os preços na tela são os sugeridos pela Steam. Volte ao painel e abra a venda de novo |
 | O bot recusou | Ele pode já não ter a carta. Clique em "não deu certo" e busque outro |
 
 ## Atualizar
@@ -148,7 +152,7 @@ Abra de novo o [link de instalação](https://raw.githubusercontent.com/gabrielh
 ## Bom saber
 
 - **Risco:** o contrato da Steam proíbe scripts e automação. O script não confirma nada por você, mas o risco para a conta não é zero.
-- **Preços:** valem no momento do cálculo e podem mudar até a compra. "Cerca de" indica preço estimado, em "Criar ordem". Confira os valores na página da Steam antes de comprar.
+- **Preços:** valem no momento do cálculo e podem mudar até a compra. "Cerca de" indica preço estimado, em "Criar ordem". Confira os valores na página da Steam antes de comprar ou vender.
 - **Jogos analisados:** todas as insígnias incompletas são consideradas, começando pelas que faltam menos cartas. A análise para quando, nas restantes, faltam tantas cartas que não devem sair mais baratas.
 - **Privacidade:** o script não pede senha nem chave da Steam. A lista pública de bots vem de `asf.justarchi.net`, consultada sem os seus cookies.
 - **Mudanças na Steam:** o script usa consultas internas do site, que podem mudar sem aviso.

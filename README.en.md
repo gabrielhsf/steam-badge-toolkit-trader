@@ -2,7 +2,7 @@
 
 [Português](README.md) | **English**
 
-A userscript for the Steam badges page. It shows how far you are from the level you want and the cheapest way to get there: using the sets you already have, trading duplicate cards with bots, or buying the missing ones. If you don't care about your level, use just the trading tab.
+A userscript for the Steam badges page. It shows how far you are from the level you want and the cheapest way to get there: using the sets you already have, trading duplicate cards with bots, or buying the missing ones. It also helps you sell what is left. If you don't care about your level, use just the trading tab.
 
 **The script never buys, sells or sends a trade on its own.** It prepares everything, and you review and confirm on Steam's own page.
 
@@ -73,6 +73,8 @@ If you only want to trade, open the **Trade duplicates** tab. It doesn't ask for
 
 To trade and level up, calculate prices on the **Next level** tab and click **Find trades**. Traded cards are left out of the purchase.
 
+Cards from your complete sets are never offered in a trade, and badges at the maximum level are left out of the search.
+
 #### See your duplicates
 
 ![Duplicates summary, with sample games](docs/prints/repetidas-en.png)
@@ -96,9 +98,9 @@ Click **See my duplicates** to split your cards into two groups, without checkin
 3. Tick the cards and adjust the quantities. The panel shows what you receive, with fees already taken out.
 4. Click **Open sale on Steam**, check everything and confirm there. Steam may ask you to confirm on your phone.
 
-Fees have a minimum amount and weigh more on cheap cards. Cards in open trade offers, or that the Market does not accept, are left out.
+Fees have a minimum amount and weigh more on cheap cards. Cards from your complete sets, cards in open trade offers and cards the Market does not accept are left out.
 
-Cards from your complete sets are never offered, and badges at the maximum level are left out.
+Each sale takes up to 60 different cards. After selling, reload the badges page to update the list.
 
 ### Settings
 
@@ -137,6 +139,8 @@ You can download it as a spreadsheet (.csv), text (.txt) or .md, or copy it as t
 | "Steam limited the requests" | Wait a few minutes and try again. What was already read is kept while the page stays open |
 | No trades found | Click **Find more trades** (or **Search more bots** on the level tab) or buy the cards |
 | The offer stopped halfway | Click **Continue** to pick up where it stopped, or choose another bot |
+| A card has no price in the sale | There is no listing for it right now or, in quick sell, not enough buy orders. Type a price or choose the other option |
+| "The chosen prices expired" | The prices on screen are the ones Steam suggests. Go back to the panel and open the sale again |
 | The bot declined | It may no longer have the card. Click **it didn't work** and look for another one |
 
 ## Update
@@ -150,7 +154,7 @@ Open the [install link](https://raw.githubusercontent.com/gabrielhsf/steam-badge
 ## Good to know
 
 - **Risk:** Steam's agreement forbids scripts and automation. The script confirms nothing for you, but the risk to your account is not zero.
-- **Prices:** they are the ones at the time of the calculation and may change before you buy. "About" means an estimated price, in "Place an order". Check the values on the Steam page before buying.
+- **Prices:** they are the ones at the time of the calculation and may change before you buy. "About" means an estimated price, in "Place an order". Check the values on the Steam page before buying or selling.
 - **Games checked:** all incomplete badges are considered, starting with those missing the fewest cards. The check stops when the remaining ones are missing so many cards that they should not be cheaper.
 - **Privacy:** the script never asks for your password or Steam API key. The public bot list comes from `asf.justarchi.net`, requested without your cookies.
 - **Changes on Steam:** the script uses internal requests of the site, which can change without notice.
