@@ -59,7 +59,7 @@ test('nome com </script> não quebra a página de exportação', () =>
   assert.ok(!s.scriptJson('</script>').includes('</')));
 
 // Roda o script inteiro numa página simulada, com a Steam falsa.
-async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {}, orders = [], inventory = [], second = false, sets = null, wallet = 'R$ 1,03' } = {}) {
+async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {}, orders = [], inventory = [], second = false, sets = null, wallet = 'R$ 1,03', fail = () => null } = {}) {
   const html = `<script>g_steamID = "76561198000000009";</script><div id="global_actions"><a class="user_avatar" href="https://steamcommunity.com/id/eu/"></a></div><a id="header_wallet_balance">${wallet}</a>
     <div class="profile_xp_block"><span class="friendPlayerLevelNum">76</span><span class="profile_xp_block_xp">XP ${xp}</span></div>
     <div class="profile_badges_header"></div>${row(10, 'Pronto', 2, 2)}${row(20, 'Barato', 1, 2)}${trade ? row(40, 'Repetidas', 1, 2) : ''}${many}
@@ -75,6 +75,8 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
   w.fetch = async (u) => {
     calls.push(u);
     const url = new URL(u);
+    const bad = fail(url);
+    if (bad) return bad;
     if (url.pathname.endsWith('/badges/')) return ok(row(30, 'Caro', 0, 1));
     if (url.pathname.includes('/gamecards/10/')) return ok(page({ level: 0, craft: true, cards: [['A', 1], ['B', 1]] }));
     if (url.pathname.includes('/gamecards/20/')) return ok(page({ level: 4, cards: [['C', 1], ['D', 0]], links: ['20-D'] }));
@@ -802,4 +804,82 @@ test('botão único: ver preços vira comprar, e atualizar consulta a Steam de n
   await a.until(() => /^Fazer ofertas: R\$ /.test(labels()[0]));
   a.click('[data-act=up]');
   assert.deepEqual(labels(), ['Ver preços']);
+});
+
+const down = () => ({ ok: false, status: 500, text: async () => '' });
+const readsBadge = (url, id) => new RegExp(`/(gamecards|ajaxgetbadgeinfo)/${id}(/|$)`).test(url.pathname);
+
+test('insígnia que não carrega é avisada, e tentar de novo refaz a conta', async () => {
+  let broken = true;
+  const a = await app({ fail: (url) => broken && readsBadge(url, 20) && down() });
+  await a.calc();
+  assert.match(a.text(), /Total: R\$ 0,80/);
+  assert.match(a.text(), /Não foi possível ler 1 insígnia sua, que ficou fora do cálculo: Barato\./);
+  assert.doesNotMatch(a.text(), /insígnias incompletas foram/);
+  broken = false;
+  a.click('.sbc-warn [data-act=more]');
+  await a.until(() => /Total: R\$ 0,25/.test(a.text()));
+  assert.doesNotMatch(a.text(), /ficou fora do cálculo/);
+  assert.match(a.text(), /Todas as 2 insígnias incompletas foram analisadas/);
+});
+
+test('set pronto que não carregou ao abrir é lido de novo no cálculo', async () => {
+  let broken = true;
+  const a = await app({ fail: (url) => broken && readsBadge(url, 10) && down() });
+  assert.match(a.text(), /Você já tem0 prontos/);
+  await a.calc();
+  assert.match(a.text(), /ficou fora do cálculo: Pronto\./);
+  broken = false;
+  await a.calc();
+  assert.match(a.text(), /prontos usados: 1 de 1/);
+  assert.doesNotMatch(a.text(), /ficou fora do cálculo/);
+});
+
+test('sessão expirada tem aviso próprio, na tela de entrada ou na página de visitante', async () => {
+  for (const answer of [{ url: 'https://steamcommunity.com/login/home/', html: '<form></form>' }, { url: '', html: '<script>g_steamID = false;</script>' }]) {
+    const a = await app({ fail: (url) => readsBadge(url, 20) && { ok: true, status: 200, url: answer.url, text: async () => answer.html } });
+    await a.calc();
+    assert.match(a.text(), /sessão na Steam expirou/);
+    assert.equal(a.d.querySelector('[data-act=buy]'), null);
+  }
+});
+
+test('preço que não carrega aparece no aviso, em vez de o jogo sumir', async () => {
+  const a = await app({ fail: (url) => url.pathname.endsWith('/orderbook') && url.search.includes('20-D') && down() });
+  await a.calc();
+  assert.match(a.text(), /não confirmadas no Mercado: Barato\./);
+  const b = await app({ search: { '20-D': 25, '30-E': 90 }, fail: (url) => url.pathname.endsWith('/orderbook') && url.search.includes('20-D') && down() });
+  b.pick('input[name=sbc_mode][value=order]');
+  await b.calc();
+  assert.match(b.text(), /não confirmadas no Mercado: Barato\./);
+});
+
+test('lista de insígnias incompleta e jogo de fora sem leitura são avisados', async () => {
+  const a = await app({ sets: SETS, fail: (url) => (url.pathname.endsWith('/badges/') || readsBadge(url, 900)) && down() });
+  a.uncheck('input[name=sbc_ready]');
+  await a.calc();
+  assert.match(a.text(), /Parte da sua lista de insígnias não carregou/);
+  assert.match(a.text(), /comparados: \d+\. Não lidos por falha: 1\./);
+  assert.doesNotMatch(a.text(), /insígnias incompletas foram/);
+});
+
+test('aba de trocas avisa a insígnia que não foi lida', async () => {
+  const a = await app({ trade: true, fail: (url) => readsBadge(url, 20) && down() });
+  a.click('[data-tab=trades]');
+  a.click('[data-act=trades]');
+  await a.until(() => !a.d.querySelector('[data-tab=level]').disabled);
+  assert.match(a.text(), /não foram lidas e ficaram de fora: 1\./);
+});
+
+test('cálculo automático cede a vez também ao reler um set pronto', async () => {
+  let reads = 0;
+  let release;
+  const wait = new Promise((r) => (release = r));
+  // Falha ao abrir a página (duas consultas) e fica pendente na releitura do cálculo.
+  const a = await app({ saved: AUTO, fail: (url) => readsBadge(url, 10) && (++reads > 2 ? wait.then(down) : down()) });
+  await a.until(() => reads > 2);
+  a.click('[data-tab=trades]');
+  release();
+  await a.until(() => a.store.sbc_tab === 'trades');
+  assert.equal(a.calls.filter((u) => u.includes('/market/')).length, 0, 'não segue com o cálculo');
 });

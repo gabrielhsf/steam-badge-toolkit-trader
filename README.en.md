@@ -143,6 +143,8 @@ You can download it as a spreadsheet (.csv), text (.txt) or .md, or copy it as t
 | The panel doesn't appear | Check the permission in step 1, make sure the script is on in Tampermonkey and reload the page |
 | Two similar panels appear | Turn off the old version, called Steam Badge Set Counter |
 | "Steam limited the requests" | Wait a few minutes and try again. What was already read is kept while the page stays open |
+| "Your Steam session expired" | Sign in to Steam again and reload the badges page |
+| "Could not read" one of your badges | It was left out of the calculation, and the total may change. Click **Try again** |
 | No trades found | Click **Find more trades** (or **Search more bots** on the level tab) or buy the cards |
 | The offer stopped halfway | Click **Continue** to pick up where it stopped, or choose another bot |
 | A card has no price in the sale | There is no listing for it right now or, in quick sell, not enough buy orders. Type a price or choose the other option |
