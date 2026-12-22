@@ -423,6 +423,7 @@ test('versão: avisa quando há uma mais nova e só consulta ao abrir a janela',
     a.click('[data-act=settings]');
     await settle(20);
     assert.equal(a.req[0].anonymous, true);
+    assert.equal(a.req[0].nocache, true, 'não usa a cópia do navegador');
     return a;
   };
   const current = require('../package.json').version;

@@ -152,7 +152,7 @@ Dá para baixar em planilha (.csv), texto (.txt) ou .md, ou copiar como texto. N
 
 ## Atualizar
 
-A engrenagem mostra a versão instalada e avisa quando existe uma mais nova.
+A engrenagem mostra a versão instalada e avisa quando existe uma mais nova. Uma versão recém-publicada pode levar alguns minutos para aparecer.
 
 Abra de novo o [link de instalação](https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js), confirme a atualização no Tampermonkey e recarregue a página da Steam.
 

@@ -154,7 +154,7 @@ You can download it as a spreadsheet (.csv), text (.txt) or .md, or copy it as t
 
 ## Update
 
-The settings window shows the installed version and tells you when there is a newer one.
+The settings window shows the installed version and tells you when there is a newer one. A version that was just published may take a few minutes to show up.
 
 Open the [install link](https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js) again, confirm the update in Tampermonkey and reload the Steam page.
 

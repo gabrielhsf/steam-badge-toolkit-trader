@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.16.0
+// @version      5.16.1
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.16.0';
+  const VERSION = '5.16.1';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -903,18 +903,20 @@
 
   // Versão publicada no GitHub, no mesmo arquivo do link de instalação. Vai sem cookies.
   async function loadLatest() {
-    const text = await getExternal(INSTALL_URL);
+    const text = await getExternal(INSTALL_URL, true);
     const version = text.match(/@version\s+(\d+(?:\.\d+)*)/)?.[1];
     if (!version) throw new Error('versão');
     return version;
   }
 
-  const getExternal = (url) =>
+  // `fresh` ignora a cópia guardada pelo navegador.
+  const getExternal = (url, fresh = false) =>
     new Promise((resolve, reject) =>
       GM_xmlhttpRequest({
         method: 'GET',
         url,
         anonymous: true,
+        nocache: fresh,
         timeout: 20000,
         onload: (r) => (r.status === 200 ? resolve(r.responseText) : reject(new Error(`HTTP ${r.status}`))),
         onerror: () => reject(new Error('rede')),
@@ -1769,7 +1771,7 @@
     };
     let update = 'checking';
     const versionHtml = () => {
-      const again = `<button class="sbc-link" data-act="checkupdate">${L('Verificar agora', 'Check now')}</button>`;
+      const again = `<button class="sbc-link" data-act="checkupdate" title="${L('Uma versão recém-publicada pode levar alguns minutos para aparecer.', 'A version that was just published may take a few minutes to show up.')}">${L('Verificar agora', 'Check now')}</button>`;
       const text =
         update === 'checking' ? L('Verificando atualizações...', 'Checking for updates...')
         : update === 'error' ? `${L('Não foi possível verificar atualizações.', 'Could not check for updates.')} ${again}`
