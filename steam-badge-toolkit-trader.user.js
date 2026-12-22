@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.16.1
+// @version      5.16.2
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.16.1';
+  const VERSION = '5.16.2';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -783,8 +783,11 @@
       const href = row.querySelector('a.badge_row_overlay')?.getAttribute('href');
       const info = href && badgeInfo(href);
       if (!info) return;
-      const total = row.querySelectorAll('.badge_progress_card').length;
-      const owned = row.querySelectorAll('.badge_progress_card.owned').length;
+      // A lista mostra no máximo 5 miniaturas; a conta certa está no texto ("8 of 15"). Em alguns idiomas o total vem antes.
+      const counts = row.querySelector('.badge_progress_info')?.textContent.match(/\d+/g) || [];
+      const [owned, total] = counts.length === 2
+        ? counts.map(Number).sort((a, b) => a - b)
+        : [row.querySelectorAll('.badge_progress_card.owned').length, row.querySelectorAll('.badge_progress_card').length];
       const craftable = !!row.querySelector('.badge_craft_button');
       if (!total && !craftable) return;
       const game =

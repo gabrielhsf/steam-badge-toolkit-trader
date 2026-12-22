@@ -898,3 +898,12 @@ test('set pronto lido só na segunda vez e que já basta: mostra o aviso sem ped
   const a = await app({ xp: '33,539', saved: AUTO, fail: (url) => readsBadge(url, 10) && ++reads <= 2 && down() });
   await a.until(() => /não precisa comprar cartas: crafte 1/.test(a.text()));
 });
+
+test('lista de insígnias: conta as cartas pelo texto, porque a Steam mostra só 5 miniaturas', () => {
+  const read = (info, owned = 4) => s.parseBadgeRows(doc(row(10, 'Rain World', owned, 5).replace(/<\/div>$/, `<div class="badge_progress_info">${info}</div></div>`)))[0];
+  for (const info of ['8 of 15 cards collected', '8 de 15 cartas colecionadas', '15 枚中 8 枚のカードを獲得', '카드 15장 중 8장 수집']) {
+    const b = read(info);
+    assert.deepEqual([b.owned, b.missing, b.ready], [8, 7, false], info);
+  }
+  assert.deepEqual([read('3 of 6 cards collected for next level').missing, read('Ready', 5).ready, read('').missing], [3, true, 1]);
+});
