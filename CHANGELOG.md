@@ -1,0 +1,102 @@
+# Histórico de versões
+
+**Português** | [English](CHANGELOG.en.md)
+
+O que mudou para quem usa o script, da versão mais nova para a mais antiga. As versões desta lista saíram em 22/12/2026.
+
+## 5.17.0
+- Preços mais rápidos: a Steam é consultada para até 10 jogos por vez, em vez de um por um.
+
+## 5.16.2
+- Corrigido: a etiqueta "Faltam N cartas" mostrava um número menor que o real em insígnias com muitas cartas.
+
+## 5.16.1
+- Corrigido: uma versão recém-publicada podia não aparecer ao verificar atualizações.
+
+## 5.16.0
+- A versão é verificada toda vez que você abre as configurações.
+- Botão **Recarregar página** para usar depois de atualizar.
+
+## 5.15.0
+- Enquanto a busca continua, o botão de compra mostra um indicador girando e "até R$ ...", porque o valor ainda pode cair.
+
+## 5.14.0
+- Avisos quando uma insígnia ou um preço não é lido e quando a sessão da Steam expira. Contribuição de [jpthimotheo](https://github.com/jpthimotheo).
+- O resultado aparece direto quando os sets prontos já bastam.
+
+## 5.13.0
+- Um botão só: **Ver preços** vira **Comprar cartas**, com o valor.
+- Link **atualizar preços** para consultar a Steam de novo.
+
+## 5.12.0
+- As formas de comprar passam a se chamar **Comprar agora** e **Fazer oferta**.
+
+## 5.11.1
+- Explicação das duas formas de comprar ao passar o mouse.
+
+## 5.11.0
+- A busca de preços roda em segundo plano, sem mudar a tela.
+- Caixinha **Usar meus sets prontos** no lugar das opções anteriores.
+- As páginas de compra e venda são reabertas até 3 vezes quando a Steam falha.
+
+## 5.10.0
+- O cálculo começa ao abrir a página. Dá para desligar nas configurações.
+- A compra cabe em um link só, até 100 cartas diferentes.
+- Corrigido: o saldo pendente aparecia duas vezes.
+
+## 5.9.0
+- O cálculo inclui jogos que você não tem, quando saem mais baratos.
+- A leitura começa pelos jogos que devem custar menos.
+
+## 5.8.1
+- A venda passa a constar na descrição do script.
+
+## 5.8.0
+- Venda das cartas que sobram, com preço sugerido, digitado ou **Venda rápida**.
+
+## 5.7.0
+- A busca de trocas continua depois da primeira encontrada e mostra outras opções para a mesma carta.
+
+## 5.6.0
+- Resumo das repetidas: as que ainda ajudam e as sem uso, com lista para copiar.
+- Cartas com ordem de compra aberta saem da compra.
+
+## 5.5.1
+- Corrigido: uma troca aceita continuava na lista depois de fazer a insígnia.
+
+## 5.5.0
+- Todas as insígnias incompletas entram no cálculo do nível.
+- O relatório mostra os sets completos e as insígnias parciais.
+
+## 5.4.0
+- Bots ignorados podem ser adicionados e removidos nas configurações.
+- Aviso quando existe uma versão nova.
+
+## 5.3.0
+- As configurações abrem em uma janela.
+
+## 5.2.1
+- Explicações de **Meus bots** e **Bots ignorados** no painel.
+
+## 5.2.0
+- Aba **Trocar repetidas**, para quem só quer trocar.
+- Configurações na engrenagem.
+
+## 5.1.0
+- Painel em português e inglês.
+
+## 5.0.0
+- Novo nome: Steam Badge Toolkit Trader, antes Steam Badge Set Counter. O Tampermonkey trata como um script novo.
+
+## 4.2.0
+- Preços consultados por jogo, com conferência só das cartas que entram na compra.
+
+## 4.1.1
+- O valor dos dois lados da troca aparece antes de abrir a proposta.
+
+## 4.1.0
+- Troca de repetidas com bots antes de comprar.
+
+## 4.0.0
+- Cálculo do próximo nível, com os sets prontos e os jogos mais baratos.
+- Compra preparada na página da Steam, sem confirmar nada.

@@ -1,0 +1,102 @@
+# Changelog
+
+[Português](CHANGELOG.md) | **English**
+
+What changed for people using the script, newest version first. The versions on this list came out on December 22, 2026.
+
+## 5.17.0
+- Faster prices: Steam is asked about up to 10 games at a time, instead of one by one.
+
+## 5.16.2
+- Fixed: the label with the number of missing cards was too low on badges with many cards.
+
+## 5.16.1
+- Fixed: a version that was just published might not show up when checking for updates.
+
+## 5.16.0
+- The version is checked every time you open the settings.
+- **Reload page** button to use after updating.
+
+## 5.15.0
+- While the search goes on, the buy button shows a spinner and "up to ...", because the amount may still drop.
+
+## 5.14.0
+- Warnings when a badge or a price could not be read and when your Steam session expires. Contributed by [jpthimotheo](https://github.com/jpthimotheo).
+- The result shows up right away when your complete sets are enough.
+
+## 5.13.0
+- A single button: **See prices** becomes **Buy cards**, with the amount.
+- **refresh prices** link to check Steam again.
+
+## 5.12.0
+- The ways to buy are now called **Buy now** and **Make an offer**.
+
+## 5.11.1
+- Hovering over the two ways to buy explains them.
+
+## 5.11.0
+- The price search runs in the background, without changing the screen.
+- **Use my complete sets** checkbox replaces the previous options.
+- Purchase and sale pages are opened again up to 3 times when Steam fails.
+
+## 5.10.0
+- The calculation starts when the page opens. You can turn it off in the settings.
+- The purchase fits in a single link, up to 100 different cards.
+- Fixed: the pending balance showed up twice.
+
+## 5.9.0
+- The calculation includes games you don't have, when they are cheaper.
+- Reading starts with the games likely to cost less.
+
+## 5.8.1
+- Selling is now mentioned in the script description.
+
+## 5.8.0
+- Sale of leftover cards, with a suggested price, your own price or **Quick sell**.
+
+## 5.7.0
+- The trade search goes on after the first match and shows other options for the same card.
+
+## 5.6.0
+- Duplicates summary: the ones still useful and the ones no longer useful, with a list to copy.
+- Cards with an open buy order are left out of the purchase.
+
+## 5.5.1
+- Fixed: an accepted trade stayed on the list after the badge was crafted.
+
+## 5.5.0
+- All incomplete badges are considered in the level calculation.
+- The report shows complete sets and partial badges.
+
+## 5.4.0
+- Ignored bots can be added and removed in the settings.
+- Notice when there is a newer version.
+
+## 5.3.0
+- The settings open in a window.
+
+## 5.2.1
+- Explanations of **My bots** and **Ignored bots** in the panel.
+
+## 5.2.0
+- **Trade duplicates** tab, for those who only want to trade.
+- Settings under the gear icon.
+
+## 5.1.0
+- Panel in Portuguese and English.
+
+## 5.0.0
+- New name: Steam Badge Toolkit Trader, formerly Steam Badge Set Counter. Tampermonkey treats it as a new script.
+
+## 4.2.0
+- Prices are read per game, and only the cards in the purchase are double-checked.
+
+## 4.1.1
+- The value of both sides of a trade is shown before you open the offer.
+
+## 4.1.0
+- Trade duplicates with bots before buying.
+
+## 4.0.0
+- Next level calculation, with your complete sets and the cheapest games.
+- Purchase prepared on Steam's page, without confirming anything.

@@ -152,9 +152,15 @@ Dá para baixar em planilha (.csv), texto (.txt) ou .md, ou copiar como texto. N
 
 ## Atualizar
 
-A engrenagem mostra a versão instalada e avisa quando existe uma mais nova. Uma versão recém-publicada pode levar alguns minutos para aparecer.
+Ao abrir a engrenagem, o painel mostra a versão instalada e avisa quando existe uma mais nova. Uma versão recém-publicada pode levar alguns minutos para aparecer.
 
-Abra de novo o [link de instalação](https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js), confirme a atualização no Tampermonkey e recarregue a página da Steam.
+1. Na engrenagem, clique em **Atualizar**.
+2. Confirme a atualização na tela do Tampermonkey.
+3. Volte à página da Steam e clique em **Recarregar página**.
+
+Se preferir, abra de novo o [link de instalação](https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js) e recarregue a página da Steam.
+
+Veja o que mudou em cada versão no [histórico de versões](CHANGELOG.md).
 
 **Quem usava o Steam Badge Set Counter:** o nome mudou na versão 5.0.0, e o Tampermonkey trata este como um script novo. Instale-o pelos passos acima e apague o antigo. Os links de "Meus bots" precisam ser colados de novo.
 

@@ -154,9 +154,15 @@ You can download it as a spreadsheet (.csv), text (.txt) or .md, or copy it as t
 
 ## Update
 
-The settings window shows the installed version and tells you when there is a newer one. A version that was just published may take a few minutes to show up.
+When you open the settings, the panel shows the installed version and tells you when there is a newer one. A version that was just published may take a few minutes to show up.
 
-Open the [install link](https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js) again, confirm the update in Tampermonkey and reload the Steam page.
+1. Under the gear icon, click **Update**.
+2. Confirm the update on the Tampermonkey page.
+3. Go back to the Steam page and click **Reload page**.
+
+If you prefer, open the [install link](https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js) again and reload the Steam page.
+
+See what changed in each version in the [changelog](CHANGELOG.en.md).
 
 **If you used Steam Badge Set Counter:** the name changed in version 5.0.0, and Tampermonkey treats this as a new script. Install it with the steps above and delete the old one. You need to paste your **My bots** links again.
 
