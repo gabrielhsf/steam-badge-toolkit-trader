@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.8.1
+// @version      5.9.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -15,6 +15,7 @@
 // @match        https://steamcommunity.com/market/multisell*
 // @match        https://steamcommunity.com/tradeoffer/new/*
 // @connect      asf.justarchi.net
+// @connect      www.steamcardexchange.net
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
@@ -25,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.8.1';
+  const VERSION = '5.9.0';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const UPDATE_TTL_MS = 60 * 60 * 1000;
   const LANG_KEY = 'sbc_lang';
@@ -54,6 +55,9 @@
   const ANALYZE_STEP = 25;
   const ITEMS_PER_PURCHASE = 20;
   const BOTS_URL = 'https://asf.justarchi.net/Api/Listing/Bots';
+  const SETS_URL = 'https://www.steamcardexchange.net/api/request.php?GetBadgePrices_Guest';
+  const SETS_TTL_MS = 12 * 60 * 60 * 1000;
+  const OTHER_GAMES = 300; // jogos de fora da lista da pessoa que podem ser comparados
   const BOTS_TTL_MS = 10 * 60 * 1000;
   const BOTS_STEP = 25;
   const MAX_TRADE_GAMES = 8;
@@ -222,9 +226,51 @@
 
   // Uma insígnia em que faltam `missing` cartas ainda pode entrar no plano? Só se, com todas
   // no preço mais baixo já visto (com folga de 20%), custar menos que o pior jogo escolhido.
-  function canBeat(missing, cheapest, plan) {
+  // `ref` é o custo pela lista de referência, quando existe. Com parte das cartas em mãos a folga
+  // é maior, porque as que faltam podem ser justamente as baratas do set.
+  function canBeat(missing, cheapest, plan, ref = null) {
     if (plan.missingSets > 0 || !(cheapest > 0)) return true;
-    return missing * cheapest * 0.8 < Math.max(0, ...plan.picks.map((p) => p.cost));
+    const least = Math.max(missing * cheapest * 0.8, ref ? ref.cost * (ref.whole ? 0.8 : 0.6) : 0);
+    return least < Math.max(0, ...plan.picks.map((p) => p.cost));
+  }
+
+  // Lista do Steam Card Exchange: { número do jogo: [cartas, preço do set em centavos de dólar, nome] }.
+  // O nome só é guardado para os mais baratos, os únicos que podem entrar de fora da lista da pessoa.
+  function parseSetPrices(json, decode = (x) => x) {
+    const list = (Array.isArray(json?.data) ? json.data : [])
+      .map(([game, cards, price, , ok]) => ({ id: String(game?.[0]), name: String(game?.[1] || ''), cards: Number(cards), usd: parseMoney(price), ok }))
+      .filter((x) => /^\d+$/.test(x.id) && x.cards > 0 && x.usd > 0 && Number(x.ok) === 1)
+      .sort((a, b) => a.usd - b.usd);
+    return Object.fromEntries(list.map((x, i) => [x.id, i < 3000 ? [x.cards, x.usd, decode(x.name)] : [x.cards, x.usd]]));
+  }
+
+  // Jogos mais baratos que não estão entre as insígnias em andamento nem no nível máximo.
+  function otherGames(sets, skip, profileUrl, max = OTHER_GAMES) {
+    return Object.entries(sets)
+      .filter(([id, [, , name]]) => name && !skip.has(id) && !EVENT_NAME.test(name))
+      .sort((a, b) => a[1][1] - b[1][1])
+      .slice(0, max)
+      .map(([id, [cards, , name]]) => ({
+        id, appid: id, foil: false, name, pageUrl: `${profileUrl.replace(/\/$/, '')}/gamecards/${id}/`,
+        owned: 0, missing: cards, ready: false, other: true,
+      }));
+  }
+
+  // Ordem de leitura: do que deve sair mais barato para o mais caro. Quem não está na lista
+  // (brilhantes, por exemplo) entra pelo valor típico de uma carta.
+  function byLikelyCost(rows, sets) {
+    const share = (r) => (r.foil || !sets[r.appid] ? null : (sets[r.appid][1] * r.missing) / sets[r.appid][0]);
+    const each = rows.map((r) => (r.missing > 0 && share(r) !== null ? share(r) / r.missing : null)).filter((v) => v !== null).sort((a, b) => a - b);
+    const typical = each[Math.floor(each.length / 2)] || 1;
+    const key = (r) => share(r) ?? r.missing * typical;
+    return [...rows].sort((a, b) => key(a) - key(b) || a.missing - b.missing);
+  }
+
+  // Quanto vale, na moeda da conta, um centavo da lista. Usa um valor baixo entre os jogos já
+  // consultados, para não descartar por engano um jogo barato.
+  function moneyRate(pairs) {
+    const rates = pairs.filter((p) => p.usd > 0 && p.cost > 0).map((p) => p.cost / p.usd).sort((a, b) => a - b);
+    return rates.length < 5 ? 0 : rates[Math.floor(rates.length / 10)];
   }
 
   // Trocas 1 por 1 dentro do mesmo jogo. Quem não aceita qualquer carta só recebe
@@ -757,6 +803,15 @@
     return badges;
   }
 
+  // Insígnias comuns que já estão no nível máximo (500 XP).
+  function maxedGames(doc) {
+    return [...doc.querySelectorAll('.badge_row')].flatMap((row) => {
+      const info = badgeInfo(row.querySelector('a.badge_row_overlay')?.getAttribute('href') || '');
+      const xp = row.textContent.match(/(\d[\d.,]*)\s*XP/i);
+      return info && !info.foil && xp && Number(xp[1].replace(/\D/g, '')) >= MAX_LEVEL * XP_PER_SET ? [info.id] : [];
+    });
+  }
+
   function lastPage(doc) {
     const nums = [...doc.querySelectorAll('.profile_paging .pagelink, .profile_paging .page_current')]
       .map((el) => parseInt(el.textContent, 10))
@@ -873,6 +928,18 @@
     GM_setValue('sbc_bots', { at: Date.now(), bots });
     return bots;
   }
+
+  // Preço de referência dos sets de todos os jogos. Vai sem cookies e fica guardado por 12 horas.
+  async function loadSetPrices() {
+    const cached = GM_getValue('sbc_sets');
+    if (cached && Date.now() - cached.at < SETS_TTL_MS) return cached.sets;
+    const text = (html) => (html.includes('&') ? new DOMParser().parseFromString(html, 'text/html').documentElement.textContent : html);
+    const sets = parseSetPrices(JSON.parse(await getExternal(SETS_URL)), text);
+    if (!Object.keys(sets).length) throw new Error('lista vazia');
+    GM_setValue('sbc_sets', { at: Date.now(), sets });
+    return sets;
+  }
+  const wantsOthers = () => GM_getValue('sbc_others') !== false;
 
   // Casa as cartas pelo nome; se houver nome repetido ou diferente, vale a posição.
   function alignQty(mine, theirs) {
@@ -1007,6 +1074,11 @@
   }
 
   const hasGamePrices = (badge) => Date.now() - (gameCache.get(badge.id)?.at || 0) < PRICE_TTL_MS;
+  // Custo do set inteiro na Steam, se todas as cartas dele têm preço lido.
+  const gameSetPrice = (id, cards) => {
+    const prices = [...(gameCache.get(id)?.prices.values() || [])];
+    return prices.length === cards && prices.every((c) => c > 0) ? sum(prices) : 0;
+  };
   const cheapestCard = () => {
     let min = Infinity;
     gameCache.forEach(({ prices }) => prices.forEach((c) => { if (c > 0 && c < min) min = c; }));
@@ -1594,7 +1666,7 @@
     .map(([value, current, text]) => `<label><input type="radio" name="${name}" value="${value}" ${current ? 'checked' : ''} ${off}><span>${text}</span></label>`)
     .join('')}</div></fieldset>`;
 
-  function createPanel({ rows, details, extras }) {
+  function createPanel({ rows, details, extras, maxed = [] }) {
     const profile = readProfile();
     const anchor = document.querySelector('.profile_xp_block');
     if (!anchor || profile.xp === null || profile.level === null) return;
@@ -1685,6 +1757,7 @@
         ${segHtml('sbc_lang', L('Idioma', 'Language'), [['auto', L('Automático', 'Automatic')], ['pt', 'Português'], ['en', 'English']].map(([v, text]) => [v, v === now, text]))}
         ${segHtml('sbc_step', L('Bots por busca', 'Bots per search'), BOT_STEPS.map((n) => [n, n === botStep(), n]))}
         <label class="sbc-check"><input type="checkbox" name="sbc_fair" ${GM_getValue('sbc_fair') ? 'checked' : ''}> ${L('Esconder trocas em que eu dou cartas de maior valor', 'Hide trades where I give cards worth more')}</label>
+        <label class="sbc-check"><input type="checkbox" name="sbc_others" ${wantsOthers() ? 'checked' : ''}> ${L('Incluir jogos que não tenho no cálculo do nível', 'Include games I don\'t have in the level calculation')}</label>
         <div class="sbc-wide"><b>${L('Meus bots', 'My bots')} (${mine.length})</b>
           <p class="sbc-muted">${L('Sua lista de bots ou pessoas com quem prefere trocar cartas. A busca de trocas começa por eles e depois segue para a lista pública do ASF STM. Cole o link de troca de cada um, um por linha.', 'Your own list of bots or people you prefer to trade cards with. The trade search starts with them, then moves on to the public ASF STM list. Paste the trade link of each one, one per line.')}</p>
           <textarea rows="4" data-field="mine" placeholder="https://steamcommunity.com/tradeoffer/new/?partner=...&amp;token=..." aria-label="${L('Links de troca dos seus bots', 'Trade links of your bots')}">${escapeHtml(draft)}</textarea>
@@ -1740,7 +1813,14 @@
         render();
         drawSettings();
       } else if (t.name === 'sbc_step') GM_setValue('sbc_bot_step', Number(t.value));
-      else if (t.name === 'sbc_fair') {
+      else if (t.name === 'sbc_others') {
+        GM_setValue('sbc_others', t.checked);
+        // Um cálculo em andamento termina com a escolha anterior.
+        if (!st.busy) {
+          st.calculated = false;
+          render();
+        }
+      } else if (t.name === 'sbc_fair') {
         GM_setValue('sbc_fair', t.checked);
         if (t.checked) dropUnfair();
         restartBots();
@@ -1807,7 +1887,10 @@
       sellable: {},
       sell: null,
       fees: null,
+      sets: {},
+      setsNote: false,
     };
+    const others = new Set(); // jogos de fora da lista, postos pelo último cálculo
     // Falha aqui não impede o resto: o painel avisa que as ordens ficaram de fora.
     const refreshOrders = async () => {
       try {
@@ -1825,7 +1908,9 @@
     st.offers = settleOffers(GM_getValue(offersKey) || [], details);
     const saveOffers = () => GM_setValue(offersKey, st.offers.filter((o) => o.status === 'sent'));
     // As que faltam menos cartas primeiro: costumam ser as mais baratas de fechar.
-    const incomplete = rows.filter((r) => !r.ready).sort((a, b) => a.missing - b.missing);
+    const started = rows.filter((r) => !r.ready).sort((a, b) => a.missing - b.missing);
+    // Lista em ordem de leitura; o cálculo a refaz com os preços de referência e os jogos de fora.
+    let incomplete = started;
 
     const needed = () => setsForLevel(profile.xp, st.target);
     const loaded = () => [...details.values()];
@@ -1852,9 +1937,40 @@
         mode: st.mode, overrides: st.overrides, excluded: st.excluded,
       });
 
-    // Entre as ainda não analisadas, alguma pode sair mais barata que o plano atual?
-    const couldImprove = () =>
-      st.limit < incomplete.length && canBeat(incomplete[st.limit].missing, cheapestCard(), plan([]));
+    // Entre as ainda não analisadas, quais podem sair mais baratas que o plano atual?
+    const promising = () => {
+      const rest = incomplete.slice(st.limit);
+      if (!rest.length) return rest;
+      const now = plan([]);
+      const cheapest = cheapestCard();
+      const rate = moneyRate(incomplete.slice(0, st.limit).flatMap((r) => {
+        const set = !r.foil && st.sets[r.appid];
+        const cost = set && gameSetPrice(r.id, set[0]);
+        return cost ? [{ usd: set[1], cost }] : [];
+      }));
+      return rest.filter((r) => {
+        const set = !r.foil && st.sets[r.appid];
+        return canBeat(r.missing, cheapest, now, set && rate ? { cost: (set[1] * r.missing * rate) / set[0], whole: r.missing >= set[0] } : null);
+      });
+    };
+    const couldImprove = () => promising().length > 0;
+
+    async function refreshList() {
+      st.setsNote = false;
+      st.sets = await loadSetPrices().catch(() => {
+        st.setsNote = true;
+        return {};
+      });
+      const skip = new Set([...rows.map((r) => r.id), ...details.keys(), ...maxed].filter((id) => !others.has(id)));
+      const profileUrl = new URL(document.querySelector('#global_actions a.user_avatar').getAttribute('href'), location.href).href;
+      const more = wantsOthers() ? otherGames(st.sets, skip, profileUrl) : [];
+      const keep = new Set(more.map((r) => r.id));
+      others.forEach((id) => keep.has(id) || details.delete(id));
+      others.clear();
+      more.forEach((r) => others.add(r.id));
+      incomplete = byLikelyCost([...started, ...more], st.sets);
+      st.limit = 0;
+    }
 
     async function calculate(resumed = false) {
       const readyTotal = loaded().reduce((sum, b) => sum + readySets(b), 0);
@@ -1866,7 +1982,7 @@
         st.calculated = true;
         return render();
       }
-      const all = incomplete.length;
+      let all = 0;
       const progress = (what, from) => (done) => {
         st.busy = `${what}: ${Math.min(all, from + done)} ${L('de', 'of')} ${all}`;
         const el = root.querySelector('.sbc-busy');
@@ -1876,8 +1992,8 @@
       st.stop = false;
       st.searching = true;
       render();
+      if (!resumed) await Promise.all([refreshOrders(), refreshList()]);
       const analyzed = st.limit;
-      if (!resumed) await refreshOrders();
       const priceGame = async (badge, loose) => {
         const prices = await loadGamePrices(badge).catch((e) => {
           if (e instanceof BlockedError) throw e;
@@ -1895,7 +2011,14 @@
       try {
         let at = 0;
         do {
-          const step = incomplete.slice(at, at + ANALYZE_STEP);
+          // Passa para a frente só as que ainda podem baratear o plano.
+          if (at >= st.limit) {
+            const next = promising();
+            const chosen = new Set(next.slice(0, ANALYZE_STEP));
+            incomplete = [...incomplete.slice(0, at), ...chosen, ...incomplete.slice(at).filter((r) => !chosen.has(r))];
+            all = at + next.length;
+          } else all = analyzed;
+          const step = incomplete.slice(at, Math.min(at + ANALYZE_STEP, all));
           await runBatches(step.filter((r) => !details.has(r.id)), async (r) => {
             if (st.stop) return;
             const d = await loadBadge(r, true);
@@ -1927,7 +2050,7 @@
           if (st.stop) break;
           at += step.length;
           st.limit = Math.max(st.limit, at);
-        } while (at < all && (at < analyzed || couldImprove()));
+        } while (at < analyzed || couldImprove());
         st.calculated = true;
       } catch (e) {
         // Sem isso, o painel seguiria consultando a Steam para confirmar preços.
@@ -2425,7 +2548,7 @@
         p.picks.forEach(({ badge, sets, items, cost, waiting }) => {
           const id = escapeHtml(badge.id);
           const open = st.open.has(badge.id);
-          html += `<tr><td><a href="${escapeHtml(badge.pageUrl)}" target="_blank">${escapeHtml(badge.name)}</a></td>
+          html += `<tr><td><a href="${escapeHtml(badge.pageUrl)}" target="_blank">${escapeHtml(badge.name)}</a>${others.has(badge.id) ? `<div class="sbc-muted">${L('fora da sua lista', 'outside your list')}</div>` : ''}</td>
             <td>${sets}</td>
             <td><div class="sbc-thumbs">${items.length ? `${items.map((c) => thumb(c, c.need)).join('')} <button class="sbc-link" data-open="${id}">${open ? L('ocultar', 'hide') : L('ver preços', 'see prices')}</button>` : waiting.length ? L('Nenhuma, depende da ordem aberta', 'None, it depends on the open order') : L('Nenhuma, fecha com as trocas', 'None, the trades cover it')}</div>
               ${waiting.length ? `<div class="sbc-muted">${L('Com ordem aberta:', 'With an open order:')} ${escapeHtml(waiting.map((c) => `${c.name} x${c.wait} (${money(c.order.price)})`).join(', '))}. <button class="sbc-link" data-anyway="${id}">${L('comprar mesmo assim', 'buy anyway')}</button></div>` : ''}</td>
@@ -2469,12 +2592,23 @@
       }
       if (p.missingSets > 0)
         html += `<p class="sbc-warn">${L(`Entre os jogos analisados, faltou opção para ${p.missingSets} set(s).`, `The games checked could not cover ${p.missingSets} set(s).`)}</p>`;
-      const rest = incomplete.length - st.limit;
+      const seen = incomplete.slice(0, st.limit);
+      const read = seen.filter((r) => !r.other).length;
+      const rest = started.length - read;
+      const compared = seen.length - read;
       if (couldImprove())
-        html += `<p class="sbc-warn">${L(`A análise parou em ${st.limit} de ${incomplete.length} insígnias incompletas, e ainda pode haver opção mais barata.`, `The check stopped at ${st.limit} of ${incomplete.length} incomplete badges, and there may be a cheaper option.`)} <button class="sbc-link" data-act="more">${L('Continuar análise', 'Keep checking')}</button></p>`;
+        html += `<p class="sbc-warn">${rest > 0
+          ? L(`A análise parou em ${read} de ${started.length} insígnias incompletas, e ainda pode haver opção mais barata.`, `The check stopped at ${read} of ${started.length} incomplete badges, and there may be a cheaper option.`)
+          : L('A análise parou antes do fim, e ainda pode haver opção mais barata.', 'The check stopped before the end, and there may be a cheaper option.')} <button class="sbc-link" data-act="more">${L('Continuar análise', 'Keep checking')}</button></p>`;
       else if (rest > 0)
-        html += `<p class="sbc-muted">${L(`Todas as ${incomplete.length} insígnias incompletas foram consideradas. Em ${rest} delas faltam tantas cartas que não devem sair mais baratas, e os preços não foram consultados.`, `All ${incomplete.length} incomplete badges were considered. ${rest} of them are missing so many cards that they should not be cheaper, so their prices were not checked.`)}</p>`;
-      else html += `<p class="sbc-muted">${L(`Todas as ${incomplete.length} insígnias incompletas foram analisadas.`, `All ${incomplete.length} incomplete badges were checked.`)}</p>`;
+        html += `<p class="sbc-muted">${L(`Todas as ${started.length} insígnias incompletas foram consideradas. ${rest} delas não devem sair mais baratas, e os preços não foram consultados.`, `All ${started.length} incomplete badges were considered. ${rest} of them should not be cheaper, so their prices were not checked.`)}</p>`;
+      else html += `<p class="sbc-muted">${L(`Todas as ${started.length} insígnias incompletas foram analisadas.`, `All ${started.length} incomplete badges were checked.`)}</p>`;
+      if (others.size && !couldImprove())
+        html += `<p class="sbc-muted">${compared
+          ? L(`Jogos fora da sua lista comparados: ${compared}.`, `Games outside your list compared: ${compared}.`)
+          : L('Os jogos fora da sua lista não devem sair mais baratos neste cálculo.', 'Games outside your list should not be cheaper in this calculation.')} ${L('Referência de preços:', 'Price reference:')} <a href="https://www.steamcardexchange.net/" target="_blank">Steam Card Exchange</a>.</p>`;
+      if (st.setsNote)
+        html += `<p class="sbc-muted">${L('Não foi possível ler a lista de preços do Steam Card Exchange. O cálculo usou só as suas insígnias.', 'Could not read the Steam Card Exchange price list. The calculation used only your badges.')}</p>`;
       if (st.noPrice.size)
         html += `<p class="sbc-muted">${L('Com cartas sem preço ou não confirmadas no Mercado:', 'With cards that have no price or could not be confirmed on the Market:')} ${escapeHtml([...st.noPrice].join(', '))}.</p>`;
       if (st.anyway.size)
@@ -2828,6 +2962,7 @@
 
   async function loadAllRows() {
     const rows = parseBadgeRows(document);
+    const maxed = maxedGames(document);
     const current =
       parseInt(document.querySelector('.profile_paging .page_current')?.textContent, 10) || 1;
     const others = [];
@@ -2836,10 +2971,12 @@
     const pages = await runBatches(others, async (p) => {
       const url = new URL(location.href);
       url.searchParams.set('p', String(p));
-      return parseBadgeRows(await fetchDoc(url.href));
+      const doc = await fetchDoc(url.href);
+      maxed.push(...maxedGames(doc));
+      return parseBadgeRows(doc);
     });
     pages.forEach((page) => (page ? rows.push(...page) : (failed += 1)));
-    return { rows: [...new Map(rows.map((r) => [r.id, r])).values()], failed };
+    return { rows: [...new Map(rows.map((r) => [r.id, r])).values()], failed, maxed };
   }
 
   async function runCounter() {
@@ -2848,11 +2985,13 @@
     const details = new Map();
     const own = isOwnProfile();
     let rows = parseBadgeRows(document);
+    let maxed = [];
     let unverified = 0;
     let failedPages = 0;
     try {
       const all = await loadAllRows();
       rows = all.rows;
+      maxed = all.maxed;
       failedPages = all.failed;
     } catch {
       failedPages = 1;
@@ -2868,7 +3007,7 @@
     }
     unverified = failedPages + ready.filter((r) => !details.has(r.id)).length;
     const extras = new Map();
-    if (own) createPanel({ rows, details, extras });
+    if (own) createPanel({ rows, details, extras, maxed });
 
     const label = () => L('Exportar relatório', 'Export report');
     const exportReport = async () => {
@@ -2899,7 +3038,7 @@
       xpForLevel, setsForLevel, readySets, maxNewSets, cardsForNewSets, toBook, buyNowPrice,
       orderPrice, unitPrice, newSetCost, planSets, parseMoney, formatLike, buildMultibuyUrls,
       isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, scriptJson,
-      cardsOnOrder, parseOrders, applyOrders, spareSummary, cardLines, inventoryGames, quickPrice, receivedFrom, parseFees, marketableCards, buildMultisellUrls, fillMultisell, fitsOffers, arrangeOffers, tradeSets, tradeTargets, nextGroup, losesValue, canBeat, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, parseProfiles, isNewer, reportItems, reportText, reportCsv, withFavorites,
+      cardsOnOrder, parseOrders, applyOrders, spareSummary, cardLines, inventoryGames, quickPrice, receivedFrom, parseFees, marketableCards, buildMultisellUrls, fillMultisell, fitsOffers, arrangeOffers, tradeSets, tradeTargets, nextGroup, losesValue, canBeat, parseSetPrices, otherGames, byLikelyCost, moneyRate, maxedGames, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, parseProfiles, isNewer, reportItems, reportText, reportCsv, withFavorites,
       parseBadgeInfo, fillTrade,
     };
   } else if (location.pathname.startsWith('/market/multibuy')) runMultibuy();

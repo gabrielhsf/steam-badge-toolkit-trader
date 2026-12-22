@@ -14,7 +14,7 @@ Script para a página de insígnias da Steam. Ele mostra quanto falta para o ní
 
 - **Conta os sets prontos** e mostra, em cada insígnia, quantas cartas faltam.
 - **Calcula o próximo nível:** quanto XP falta e quantos sets são necessários.
-- **Escolhe os jogos mais baratos** para completar.
+- **Escolhe os jogos mais baratos** para completar, inclusive de jogos que você não tem.
 - **Troca repetidas com bots,** uma carta por outra do mesmo jogo, e mostra o valor dos dois lados.
 - **Prepara a compra** pelo menor preço ou com uma ordem de compra.
 - **Prepara a venda** das cartas que sobram e mostra quanto você recebe, já sem as taxas.
@@ -52,6 +52,8 @@ Se a tela não abrir, clique no ícone do Tampermonkey, escolha **Criar um novo 
 4. Clique em **Calcular preços**.
 
 Se os sets prontos já bastarem, o painel avisa que não é preciso comprar nada.
+
+**Jogos que você não tem:** a Steam deixa fazer a insígnia deles, basta ter as cartas. Eles entram no plano quando saem mais baratos que os seus, com o aviso "fora da sua lista". Para não usar, desligue a opção na engrenagem.
 
 **Ordens abertas:** se você já tem uma ordem de compra para uma carta, ela sai da compra e aparece à parte, porque o set só fecha quando a ordem for atendida. Para não esperar, clique em **comprar mesmo assim** e cancele a ordem no Mercado antes de comprar. O script não cria nem cancela ordens.
 
@@ -109,6 +111,7 @@ Clique na engrenagem, no alto do painel. As opções abrem em uma janela, e voc�
 - **Idioma:** automático, português ou inglês.
 - **Bots por busca:** 25, 50 ou 100. Com mais bots, a busca demora mais, e a Steam pode limitar as consultas.
 - **Esconder trocas em que eu dou cartas de maior valor.**
+- **Incluir jogos que não tenho no cálculo do nível:** vem ligada.
 - **Meus bots:** sua lista de bots ou pessoas com quem prefere trocar cartas. Cole o link de troca de cada um, um por linha. A busca começa por eles e depois segue para a lista pública do ASF STM.
 - **Bots ignorados:** ficam fora das próximas buscas, mesmo que estejam em Meus bots. Clique em **ignorar bot** ao lado de uma troca encontrada ou cole na janela o link do perfil, o link de troca ou o SteamID64, um por linha. Para desfazer, clique em **deixar de ignorar**.
 
@@ -153,8 +156,9 @@ Abra de novo o [link de instalação](https://raw.githubusercontent.com/gabrielh
 
 - **Risco:** o contrato da Steam proíbe scripts e automação. O script não confirma nada por você, mas o risco para a conta não é zero.
 - **Preços:** valem no momento do cálculo e podem mudar até a compra. "Cerca de" indica preço estimado, em "Criar ordem". Confira os valores na página da Steam antes de comprar ou vender.
-- **Jogos analisados:** todas as insígnias incompletas são consideradas, começando pelas que faltam menos cartas. A análise para quando, nas restantes, faltam tantas cartas que não devem sair mais baratas.
-- **Privacidade:** o script não pede senha nem chave da Steam. A lista pública de bots vem de `asf.justarchi.net`, consultada sem os seus cookies.
+- **Jogos analisados:** todas as suas insígnias incompletas são consideradas, e também os 300 sets mais baratos de fora da sua lista. A leitura começa pelos que devem custar menos e para quando os restantes não devem sair mais baratos.
+- **Lista de preços:** a ordem de leitura e os jogos de fora vêm do [Steam Card Exchange](https://www.steamcardexchange.net/), que pode estar algumas horas atrasado. O preço usado no plano é sempre lido na Steam. A lista fica guardada por 12 horas; se ela falhar, o cálculo usa só as suas insígnias.
+- **Privacidade:** o script não pede senha nem chave da Steam. A lista pública de bots vem de `asf.justarchi.net`, consultada sem os seus cookies. A lista de preços do Steam Card Exchange é lida do mesmo jeito.
 - **Mudanças na Steam:** o script usa consultas internas do site, que podem mudar sem aviso.
 - **Idioma:** o painel abre em português se a Steam ou o navegador estiver em português, e em inglês nos demais casos. Dá para trocar na engrenagem.
 - **Atualizações:** ao abrir as configurações, o script consulta a versão publicada no GitHub, sem enviar dados da sua conta.

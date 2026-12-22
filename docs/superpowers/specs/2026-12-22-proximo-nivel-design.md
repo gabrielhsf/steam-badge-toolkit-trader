@@ -61,3 +61,10 @@ Mostrar quanto falta para o nível desejado e o jeito mais barato de chegar lá,
 ## Nome (pedido posterior)
 - Steam Badge Set Counter virou Steam Badge Toolkit Trader na 5.0.0, ao reunir três frentes: a contagem de sets original, as trocas da steam-trade e a ideia do ASF STM.
 - A troca montada pelo script com um bot real foi enviada pelo usuário e aceita em 22/12/2026.
+
+## Jogos de fora da lista (pedido posterior)
+- **Por quê:** o SIH sugere insígnias baratas de jogos que a pessoa não tem. No código da extensão, a lista vem pronta de um serviço próprio dela (`/cards/calculate`).
+- **Fonte:** `steamcardexchange.net/api/request.php?GetBadgePrices_Guest`, com o preço do set de cerca de 14 mil jogos em dólar. É só referência: serve para ordenar e descartar. O plano usa preços lidos na Steam.
+- **Conversão:** a moeda da conta é estimada pelos jogos já consultados, usando um valor baixo entre eles, com folga de 20% (set inteiro) ou 40% (parte das cartas), para não descartar um jogo barato por engano.
+- Sem a lista, o cálculo segue como antes. A opção fica na engrenagem, ligada por padrão.
+- **SteamDB descartado:** não oferece consulta pública para isso.

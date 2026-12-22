@@ -26,7 +26,8 @@ function fake(lang, shot, version) {
   const store = { sbc_lang: lang, sbc_tab: shot === 'nivel' ? 'level' : 'trades' };
   window.GM_getValue = (k) => store[k];
   window.GM_setValue = (k, v) => { store[k] = v; };
-  window.GM_xmlhttpRequest = (o) => o.onload(o.url.includes('githubusercontent') ? { status: 200, responseText: `// @version ${version}` } : { status: 200, responseText: JSON.stringify({ Result: Object.keys(bots).map((id, i) => (
+  const sets = [...open.map(([id, g]) => [[id, name(id)], g[0].length, `$${((g[0].length * g[1]) / 600).toFixed(2)}`, 1, 1]), [['108', name(108)], 5, '$0.60', 1, 1]];
+  window.GM_xmlhttpRequest = (o) => o.onload(o.url.includes('steamcardexchange') ? { status: 200, responseText: JSON.stringify({ data: sets }) } : o.url.includes('githubusercontent') ? { status: 200, responseText: `// @version ${version}` } : { status: 200, responseText: JSON.stringify({ Result: Object.keys(bots).map((id, i) => (
     { SteamIDText: id, TradeToken: 'x', Nickname: `${pt ? 'Bot de exemplo' : 'Example bot'} ${i + 1}`, MatchEverything: true, MatchableTypes: [5], TotalInventoryCount: 50000, TotalItemsCount: 9 - i })) }) });
   window.fetch = async (u) => {
     const url = new URL(u);

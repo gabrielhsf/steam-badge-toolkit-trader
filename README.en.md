@@ -16,7 +16,7 @@ A userscript for the Steam badges page. It shows how far you are from the level 
 
 - **Counts complete sets** and shows how many cards each badge is missing.
 - **Works out your next level:** the XP you still need and how many sets that takes.
-- **Picks the cheapest games** to complete.
+- **Picks the cheapest games** to complete, including games you don't have.
 - **Trades duplicates with bots,** one card for another from the same game, showing the value of both sides.
 - **Prepares the purchase** at the lowest price or as a buy order.
 - **Prepares the sale** of leftover cards and shows what you receive, with fees already taken out.
@@ -54,6 +54,8 @@ If that page doesn't open, click the Tampermonkey icon, choose **Create a new sc
 4. Click **Calculate prices**.
 
 If your complete sets are enough, the panel tells you there is nothing to buy.
+
+**Games you don't have:** Steam lets you craft their badges, as long as you have the cards. They join the plan when they are cheaper than yours, marked "outside your list". To leave them out, turn the option off under the gear icon.
 
 **Open orders:** if you already have a buy order for a card, it is left out of the purchase and shown separately, because the set is only complete once the order is filled. If you don't want to wait, click **buy anyway** and cancel the order on the Market before buying. The script never creates or cancels orders.
 
@@ -111,6 +113,7 @@ Click the gear at the top of the panel. The options open in a window; close it w
 - **Language:** automatic, Portuguese or English.
 - **Bots per search:** 25, 50 or 100. With more bots the search takes longer, and Steam may limit the requests.
 - **Hide trades where I give cards worth more.**
+- **Include games I don't have in the level calculation:** on by default.
 - **My bots:** your own list of bots or people you prefer to trade cards with. Paste the trade link of each one, one per line. The search starts with them, then moves on to the public ASF STM list.
 - **Ignored bots:** they are left out of the next searches, even if they are in My bots. Click **ignore bot** next to a trade that was found, or paste a profile link, a trade link or a SteamID64 in the window, one per line. To undo it, click **stop ignoring**.
 
@@ -155,8 +158,9 @@ Open the [install link](https://raw.githubusercontent.com/gabrielhsf/steam-badge
 
 - **Risk:** Steam's agreement forbids scripts and automation. The script confirms nothing for you, but the risk to your account is not zero.
 - **Prices:** they are the ones at the time of the calculation and may change before you buy. "About" means an estimated price, in "Place an order". Check the values on the Steam page before buying or selling.
-- **Games checked:** all incomplete badges are considered, starting with those missing the fewest cards. The check stops when the remaining ones are missing so many cards that they should not be cheaper.
-- **Privacy:** the script never asks for your password or Steam API key. The public bot list comes from `asf.justarchi.net`, requested without your cookies.
+- **Games checked:** all your incomplete badges are considered, plus the 300 cheapest sets outside your list. The check starts with the ones likely to cost less and stops when the rest should not be cheaper.
+- **Price list:** the reading order and the games outside your list come from [Steam Card Exchange](https://www.steamcardexchange.net/), which may be a few hours behind. The price used in the plan is always read from Steam. The list is kept for 12 hours; if it fails, the calculation uses only your badges.
+- **Privacy:** the script never asks for your password or Steam API key. The public bot list comes from `asf.justarchi.net`, requested without your cookies. The Steam Card Exchange price list is read the same way.
 - **Changes on Steam:** the script uses internal requests of the site, which can change without notice.
 - **Updates:** when you open the settings, the script checks the version published on GitHub, without sending any account data.
 - **Other extensions:** it works on its own and needs none of them.
