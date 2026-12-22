@@ -1,8 +1,9 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.0.0
+// @version      5.1.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots e compras das cartas que faltam
+// @description:en  Shows complete sets, works out your next level and prepares bot trades and purchases of missing cards
 // @author       gabrielhsf
 // @match        https://steamcommunity.com/id/*/badges*
 // @match        https://steamcommunity.com/profiles/*/badges*
@@ -19,7 +20,22 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.0.0';
+  const VERSION = '5.1.0';
+  const LANG_KEY = 'sbc_lang';
+
+  // Português se a Steam ou o navegador estiver em português; inglês nos demais casos.
+  function detectLang(saved, pageLang, browserLang) {
+    if (saved === 'pt' || saved === 'en') return saved;
+    return [pageLang, browserLang].some((l) => /^pt\b/i.test(l || '')) ? 'pt' : 'en';
+  }
+
+  let lang =
+    typeof document === 'undefined'
+      ? 'pt'
+      : detectLang(GM_getValue(LANG_KEY), document.documentElement.lang, navigator.language);
+  const L = (pt, en) => (lang === 'pt' ? pt : en);
+  const locale = () => L('pt-BR', 'en-US');
+
   const XP_PER_SET = 100;
   const MAX_LEVEL = 5;
   const MAX_LEVEL_FOIL = 1;
@@ -759,7 +775,9 @@
   }
 
   // ─── Renderiza botão na UI ────────────────────────────────────────────────
+  let redrawBadge = () => {};
   function renderBadge(totalSets, details, status = 'done', unverified = 0) {
+    redrawBadge = () => renderBadge(totalSets, details, status, unverified);
     const old = document.getElementById('sbc_counter_badge');
     if (old) old.remove();
 
@@ -796,8 +814,8 @@
 
     btn.textContent =
       status === 'loading'
-        ? '⏳ verificando sets...'
-        : `${totalSets} set${totalSets !== 1 ? 's' : ''} completo${totalSets !== 1 ? 's' : ''}${unverified ? ` (+${unverified} não verificado${unverified !== 1 ? 's' : ''})` : ''} ↗`;
+        ? L('⏳ verificando sets...', '⏳ checking sets...')
+        : `${L(`${totalSets} set${totalSets !== 1 ? 's' : ''} completo${totalSets !== 1 ? 's' : ''}`, `${totalSets} complete set${totalSets !== 1 ? 's' : ''}`)}${unverified ? ` (+${unverified} ${L(`não verificado${unverified !== 1 ? 's' : ''}`, 'not checked')})` : ''} ↗`;
 
     wrapper.appendChild(btn);
 
@@ -821,7 +839,7 @@
   // ─── Página de exportação com modal de cartas ─────────────────────────────
   function openExportTab(totalSets, details) {
     const now = new Date();
-    const dateStr = now.toLocaleString('pt-BR');
+    const dateStr = now.toLocaleString(locale());
     const profile = window.location.pathname.split('/')[2];
 
     const txtLines = details.map((d, i) => {
@@ -829,26 +847,26 @@
       const surplus = (d.cards || []).filter((c) => c.surplus > 0);
       const surpTxt =
         surplus.length > 0
-          ? `  →  Sobrando: ${surplus.map((c) => `${c.name} (${c.surplus})`).join(', ')}`
+          ? `  →  ${L('Sobrando: ', 'Spare: ')}${surplus.map((c) => `${c.name} (${c.surplus})`).join(', ')}`
           : '';
       return `${String(i + 1).padStart(3, ' ')}. ${d.name}${marker}${surpTxt}`;
     });
 
     const mdContent = [
-      `# Steam Badge Sets Completos`,
+      `# ${L('Steam Badge Sets Completos', 'Complete Steam Badge Sets')}`,
       ``,
-      `**Perfil:** ${profile}`,
-      `**Data:** ${dateStr}`,
-      `**Total de sets prontos para craft:** ${totalSets}`,
+      `**${L('Perfil', 'Profile')}:** ${profile}`,
+      `**${L('Data', 'Date')}:** ${dateStr}`,
+      `**${L('Total de sets prontos para craft:', 'Sets ready to craft:')}** ${totalSets}`,
       ``,
       `---`,
       ``,
-      `## Lista de Badges`,
+      `## ${L('Lista de Badges', 'Badges')}`,
       ``,
       ...txtLines,
       ``,
       `---`,
-      `*Gerado por Steam Badge Toolkit Trader v${VERSION}*`,
+      `*${L('Gerado por', 'Made with')} Steam Badge Toolkit Trader v${VERSION}*`,
     ].join('\n');
 
     // Serializa details para JSON embutido (inclui dados de cartas)
@@ -859,23 +877,23 @@
         const surpCards = (d.cards || []).filter((c) => c.surplus > 0);
         const surpHtml =
           surpCards.length > 0
-            ? `<span class="surplus-badge" title="Cartas sobrando além dos sets completos">+${surpCards.reduce((s, c) => s + c.surplus, 0)} sobrando</span>`
+            ? `<span class="surplus-badge" title="${L('Cartas sobrando além dos sets completos', 'Spare cards beyond the complete sets')}">+${surpCards.reduce((s, c) => s + c.surplus, 0)} ${L('sobrando', 'spare')}</span>`
             : '';
         return `
             <li data-idx="${i}">
               <span class="num">${i + 1}</span>
-              <span class="name clickable" title="Ver detalhes das cartas">${escapeHtml(d.name)}</span>
+              <span class="name clickable" title="${L('Ver detalhes das cartas', 'See card details')}">${escapeHtml(d.name)}</span>
               ${surpHtml}
               <span class="sets-badge ${d.sets > 1 ? 'multi' : ''}">
                 ${d.sets > 1 ? `x${d.sets} sets` : '1 set'}
               </span>
-              ${d.pageUrl ? `<a class="ext-link" href="${escapeHtml(d.pageUrl)}" target="_blank" title="Abrir no Steam">↗</a>` : ''}
+              ${d.pageUrl ? `<a class="ext-link" href="${escapeHtml(d.pageUrl)}" target="_blank" title="${L('Abrir no Steam', 'Open on Steam')}">↗</a>` : ''}
             </li>`;
       })
       .join('');
 
     const html = `<!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="${locale()}">
 <head>
   <meta charset="UTF-8">
   <title>Badge Sets — ${escapeHtml(profile)}</title>
@@ -945,24 +963,24 @@
 <body>
 <div class="container">
   <header>
-    <h1>Steam Badge Sets Completos</h1>
+    <h1>${L('Steam Badge Sets Completos', 'Complete Steam Badge Sets')}</h1>
     <div class="meta">
-      <div>Perfil: <strong>${escapeHtml(profile)}</strong></div>
-      <div>Gerado em: ${dateStr}</div>
+      <div>${L('Perfil', 'Profile')}: <strong>${escapeHtml(profile)}</strong></div>
+      <div>${L('Gerado em:', 'Created on:')} ${dateStr}</div>
     </div>
   </header>
 
-  <div class="total-badge">${totalSets} set${totalSets !== 1 ? 's' : ''} pronto${totalSets !== 1 ? 's' : ''} para craft</div>
+  <div class="total-badge">${totalSets} ${L(`set${totalSets !== 1 ? 's' : ''} pronto${totalSets !== 1 ? 's' : ''} para craft`, `set${totalSets !== 1 ? 's' : ''} ready to craft`)}</div>
 
   <ul class="list">${listItemsHtml}</ul>
 
   <div class="actions">
-    <button onclick="copyTxt()">Copiar como texto</button>
-    <button onclick="downloadTxt()">Baixar .txt</button>
-    <button onclick="downloadMd()">Baixar .md</button>
+    <button onclick="copyTxt()">${L('Copiar como texto', 'Copy as text')}</button>
+    <button onclick="downloadTxt()">${L('Baixar .txt', 'Download .txt')}</button>
+    <button onclick="downloadMd()">${L('Baixar .md', 'Download .md')}</button>
   </div>
 
-  <footer>Gerado por Steam Badge Toolkit Trader v${VERSION} &bull; Clique no nome de uma badge para ver detalhes das cartas</footer>
+  <footer>${L('Gerado por', 'Made with')} Steam Badge Toolkit Trader v${VERSION} &bull; ${L('Clique no nome de uma badge para ver detalhes das cartas', 'Click a badge name to see its cards')}</footer>
 </div>
 
 <!-- Modal de detalhes -->
@@ -982,7 +1000,7 @@
   const allDetails = ${detailsJson};
 
   // ── Exportar ──────────────────────────────────────────────────────────────
-  function copyTxt() { navigator.clipboard.writeText(mdContent).then(() => alert('Copiado!')); }
+  function copyTxt() { navigator.clipboard.writeText(mdContent).then(() => alert('${L('Copiado!', 'Copied!')}')); }
   function dl(content, filename, type) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([content], { type }));
@@ -1004,7 +1022,7 @@
     const pageUrl = d.pageUrl || '';
 
     if (!cards.length) {
-      body.innerHTML = '<p style="color:#8f98a0;font-size:13px">Dados de cartas não disponíveis.</p>';
+      body.innerHTML = '<p style="color:#8f98a0;font-size:13px">${L('Dados de cartas não disponíveis.', 'Card data is not available.')}</p>';
       document.getElementById('cardModal').classList.add('open');
       return;
     }
@@ -1015,18 +1033,18 @@
     const allComplete  = cards.every(c => c.owned);
 
     let html = '<div class="modal-summary">';
-    html += \`<strong>\${sets} set\${sets>1?'s':''} completo\${sets>1?'s':''}</strong> — \${cards.length} cartas no set total<br>\`;
+    html += \`<strong>${L('${sets} set${sets>1?\'s\':\'\'} completo${sets>1?\'s\':\'\'}</strong> — ${cards.length} cartas no set total', '${sets} complete set${sets>1?\'s\':\'\'}</strong> — ${cards.length} cards in the full set')}<br>\`;
 
     if (sets >= 1) {
       const toNext = cards.reduce((sum, c) => sum + c.neededForNext, 0);
       if (toNext === 0) {
-        html += \`<span style="color:#7ab3d4">✓ Você tem cartas para \${sets} craft\${sets>1?'s':''}</span>\`;
+        html += \`<span style="color:#7ab3d4">✓ ${L('Você tem cartas para ${sets} craft', 'You have cards for ${sets} craft')}\${sets>1?'s':''}</span>\`;
       } else {
-        html += \`Faltam <strong style="color:#c9a0f0">\${toNext} carta\${toNext>1?'s':''}</strong> para completar o próximo set (\${sets+1}°)\`;
+        html += \`${L('Faltam <strong style="color:#c9a0f0">${toNext} carta${toNext>1?\'s\':\'\'}</strong> para completar o próximo set (${sets+1}°)', '<strong style="color:#c9a0f0">${toNext} card${toNext>1?\'s\':\'\'}</strong> missing for the next set (no. ${sets+1})')}\`;
       }
     }
 
-    if (pageUrl) html += \` &nbsp;<a href="\${escapeHtml(pageUrl)}" target="_blank" style="color:#4e8cbf;font-size:11px">Ver no Steam ↗</a>\`;
+    if (pageUrl) html += \` &nbsp;<a href="\${escapeHtml(pageUrl)}" target="_blank" style="color:#4e8cbf;font-size:11px">${L('Ver no Steam', 'See on Steam')} ↗</a>\`;
     html += '</div>';
 
     // Grid de todas as cartas com status
@@ -1043,12 +1061,12 @@
       html += \`<div class="card-info">\`;
       html += \`<div class="card-name" title="\${escapeHtml(c.name)}">\${escapeHtml(c.name)}</div>\`;
       if (c.owned) {
-        html += \`<div class="card-qty have">✓ Tenho: \${c.qty}</div>\`;
+        html += \`<div class="card-qty have">✓ ${L('Tenho: ', 'Owned: ')}\${c.qty}</div>\`;
       } else {
-        html += \`<div class="card-qty need">✗ Não tenho</div>\`;
+        html += \`<div class="card-qty need">✗ ${L('Não tenho', 'Not owned')}</div>\`;
       }
       if (isMissing) {
-        html += \`<div class="card-qty need">Faltam: \${c.neededForNext}</div>\`;
+        html += \`<div class="card-qty need">${L('Faltam', 'Missing')}: \${c.neededForNext}</div>\`;
       }
       html += \`</div></div>\`;
     });
@@ -1058,13 +1076,13 @@
     const neededCards = cards.filter(c => c.neededForNext > 0);
     if (neededCards.length > 0) {
       html += \`<div class="next-set-section">\`;
-      html += \`<div class="next-set-title">Para completar o <strong>\${sets+1}° set</strong>, você precisa de:</div>\`;
+      html += \`<div class="next-set-title">${L('Para completar o <strong>${sets+1}° set</strong>, você precisa de:', 'To complete <strong>set no. ${sets+1}</strong>, you need:')}</div>\`;
       html += '<div class="cards-grid">';
       neededCards.forEach(c => {
         const imgHtml = c.img
           ? \`<img class="card-img" src="\${escapeHtml(c.img)}" alt="\${escapeHtml(c.name)}" loading="lazy">\`
           : \`<div class="card-img-placeholder">🃏</div>\`;
-        html += \`<div class="card-item missing">\${imgHtml}<div class="card-info"><div class="card-name" title="\${escapeHtml(c.name)}">\${escapeHtml(c.name)}</div><div class="card-qty need">Faltam: \${c.neededForNext}</div></div></div>\`;
+        html += \`<div class="card-item missing">\${imgHtml}<div class="card-info"><div class="card-name" title="\${escapeHtml(c.name)}">\${escapeHtml(c.name)}</div><div class="card-qty need">${L('Faltam', 'Missing')}: \${c.neededForNext}</div></div></div>\`;
       });
       html += '</div></div>';
     }
@@ -1074,13 +1092,13 @@
     if (surplusCards.length > 0) {
       const totalSurplus = surplusCards.reduce((s, c) => s + c.surplus, 0);
       html += \`<div class="surplus-section">\`;
-      html += \`<div class="surplus-title">Cartas sobrando além dos <strong>\${sets}</strong> set\${sets>1?'s':''} completo\${sets>1?'s':''} — <strong>\${totalSurplus} no total</strong>:</div>\`;
+      html += \`<div class="surplus-title">${L('Cartas sobrando além dos <strong>${sets}</strong> set${sets>1?\'s\':\'\'} completo${sets>1?\'s\':\'\'} — <strong>${totalSurplus} no total</strong>:', 'Spare cards beyond the <strong>${sets}</strong> complete set${sets>1?\'s\':\'\'} — <strong>${totalSurplus} in total</strong>:')}</div>\`;
       html += '<div class="surplus-list">';
       surplusCards.forEach(c => {
         const imgHtml = c.img
           ? \`<img src="\${escapeHtml(c.img)}" alt="\${escapeHtml(c.name)}" loading="lazy">\`
           : \`<span style="font-size:20px">🃏</span>\`;
-        html += \`<div class="surplus-chip">\${imgHtml}<div class="surplus-chip-info"><span class="surplus-chip-name" title="\${escapeHtml(c.name)}">\${escapeHtml(c.name)}</span><span class="surplus-chip-qty">+\${c.surplus} sobrando</span></div></div>\`;
+        html += \`<div class="surplus-chip">\${imgHtml}<div class="surplus-chip-info"><span class="surplus-chip-name" title="\${escapeHtml(c.name)}">\${escapeHtml(c.name)}</span><span class="surplus-chip-qty">+\${c.surplus} ${L('sobrando', 'spare')}</span></div></div>\`;
       });
       html += '</div></div>';
     }
@@ -1159,6 +1177,7 @@
     #sbc_panel button.sbc-calc{background:#4c8bc0;margin-left:auto;padding:8px 28px}
     #sbc_panel button.sbc-main{background:#588a18;color:#eaf7c4;padding:9px 20px}
     #sbc_panel button.sbc-link{background:none;color:#7ab3d4;padding:0;text-decoration:underline}
+    #sbc_panel .sbc-lang{margin-left:auto;font-size:12px}
     #sbc_panel .sbc-result{padding:14px 20px;border-top:1px solid rgba(255,255,255,.06)}
     #sbc_panel .sbc-result:empty{display:none}
     #sbc_panel table{width:100%;border-collapse:collapse;margin:8px 0}
@@ -1196,10 +1215,10 @@
         ? d.cards.reduce((n, c) => n + c.neededForNext, 0)
         : row.ready ? 0 : row.missing;
       let text = '';
-      if (d && d.sets > 0) text = `${d.sets} ${d.sets === 1 ? 'set pronto' : 'sets prontos'}`;
-      else if (missing > 0) text = missing === 1 ? 'Falta 1 carta' : `Faltam ${missing} cartas`;
+      if (d && d.sets > 0) text = `${d.sets} ${d.sets === 1 ? L('set pronto', 'complete set') : L('sets prontos', 'complete sets')}`;
+      else if (missing > 0) text = missing === 1 ? L('Falta 1 carta', '1 card missing') : L(`Faltam ${missing} cartas`, `${missing} cards missing`);
       const price = d && missing > 0 ? priceOf(d) : null;
-      if (price) text += d.sets > 0 ? `, mais um por ${price}` : `: ${price}`;
+      if (price) text += d.sets > 0 ? L(`, mais um por ${price}`, `, one more for ${price}`) : `: ${price}`;
       let chip = title.querySelector('.sbc-chip');
       if (!text) return chip?.remove();
       if (!chip) {
@@ -1246,7 +1265,21 @@
     const root = document.createElement('div');
     const head = document.createElement('div');
     head.className = 'sbc-head';
-    head.innerHTML = '<h2>Próximo nível</h2><span class="sbc-slot"></span>';
+    head.innerHTML = '<h2></h2><button class="sbc-link sbc-lang"></button><span class="sbc-slot"></span>';
+    const drawHead = () => {
+      head.querySelector('h2').textContent = L('Próximo nível', 'Next level');
+      head.querySelector('.sbc-lang').textContent = L('English', 'Português');
+    };
+    drawHead();
+    head.querySelector('.sbc-lang').addEventListener('click', () => {
+      if (st.busy) return;
+      lang = L('en', 'pt');
+      GM_setValue(LANG_KEY, lang);
+      drawHead();
+      redrawBadge();
+      st.error = '';
+      render();
+    });
     panel.append(head, root);
 
     const money = (cents) => formatLike(profile.balance || 'R$ 0,00', cents);
@@ -1295,18 +1328,18 @@
         return render();
       }
       const progress = (what) => (done, total) => {
-        st.busy = `${what}: ${done} de ${total}`;
+        st.busy = `${what}: ${done} ${L('de', 'of')} ${total}`;
         const el = root.querySelector('.sbc-busy');
         if (el) el.textContent = st.busy;
       };
-      st.busy = 'Lendo insígnias...';
+      st.busy = L('Lendo insígnias...', 'Reading badges...');
       render();
       try {
         const pending = incomplete.slice(0, st.limit).filter((r) => !details.has(r.id));
         await runBatches(pending, async (r) => {
           const d = await loadBadge(r, true);
           if (d) details.set(d.id, d);
-        }, progress('Lendo insígnias'));
+        }, progress(L('Lendo insígnias', 'Reading badges')));
         st.offers = settleOffers(st.offers, details);
         saveOffers();
 
@@ -1324,20 +1357,20 @@
             if (!cents) loose.push({ badge, card });
             else if (!isFresh(card.hash)) st.books[card.hash] = { sell: [[cents, Infinity]], buy: [], est: true };
           });
-        }, progress('Consultando jogos'));
+        }, progress(L('Consultando jogos', 'Checking games')));
         // Cartas que a busca não trouxe: consulta uma por uma.
         await runBatches(loose, async ({ badge, card }) => {
           const hash = await resolveHash(card, badge);
           const book = hash ? await loadBook(hash) : null;
           if (book) st.books[hash] = book;
           else st.noPrice.add(badge.name);
-        }, progress('Consultando cartas'));
+        }, progress(L('Consultando cartas', 'Checking cards')));
         st.calculated = true;
       } catch (e) {
         st.error =
           e instanceof BlockedError
-            ? 'A Steam limitou as consultas. Espere alguns minutos e calcule de novo; o que já foi lido fica guardado.'
-            : 'Não foi possível consultar a Steam. Tente de novo.';
+            ? L('A Steam limitou as consultas. Espere alguns minutos e calcule de novo; o que já foi lido fica guardado.', 'Steam limited the requests. Wait a few minutes and calculate again; what was already read is kept.')
+            : L('Não foi possível consultar a Steam. Tente de novo.', 'Could not reach Steam. Try again.');
       }
       st.busy = '';
       render();
@@ -1351,7 +1384,7 @@
     };
 
     async function confirmPrices() {
-      st.busy = 'Confirmando preços...';
+      st.busy = L('Confirmando preços...', 'Confirming prices...');
       render();
       try {
         for (let left = unconfirmed(); left.length; left = unconfirmed())
@@ -1365,8 +1398,8 @@
         st.calculated = false;
         st.error =
           e instanceof BlockedError
-            ? 'A Steam limitou as consultas. Espere alguns minutos e calcule de novo; o que já foi lido fica guardado.'
-            : 'Não foi possível consultar a Steam. Tente de novo.';
+            ? L('A Steam limitou as consultas. Espere alguns minutos e calcule de novo; o que já foi lido fica guardado.', 'Steam limited the requests. Wait a few minutes and calculate again; what was already read is kept.')
+            : L('Não foi possível consultar a Steam. Tente de novo.', 'Could not reach Steam. Try again.');
       }
       st.busy = '';
       render();
@@ -1394,7 +1427,7 @@
       st.links = [];
       st.stop = false;
       st.searching = true;
-      st.busy = 'Baixando a lista de bots...';
+      st.busy = L('Baixando a lista de bots...', 'Downloading the bot list...');
       render();
       const show = (text) => {
         st.busy = text;
@@ -1405,7 +1438,7 @@
       try {
         bots = withFavorites(await loadBots(), GM_getValue('sbc_my_bots') || []);
       } catch {
-        st.error = 'Não foi possível baixar a lista de bots. Tente de novo mais tarde.';
+        st.error = L('Não foi possível baixar a lista de bots. Tente de novo mais tarde.', 'Could not download the bot list. Try again later.');
       }
       try {
         const ignored = new Set(GM_getValue('sbc_ignored_bots') || []);
@@ -1426,7 +1459,7 @@
           const bot = bots[st.botIndex];
           st.botIndex += 1;
           if (ignored.has(bot.id) || used.has(bot.id)) continue;
-          show(`Procurando trocas: bot ${st.botIndex} de ${bots.length}`);
+          show(L(`Procurando trocas: bot ${st.botIndex} de ${bots.length}`, `Looking for trades: bot ${st.botIndex} of ${bots.length}`));
           const found = await runBatches(open, async (t) => {
             const theirQty = await loadBotCards(bot, t.badge);
             if (!theirQty) return [];
@@ -1457,8 +1490,8 @@
       } catch (e) {
         st.error =
           e instanceof BlockedError
-            ? 'A Steam limitou as consultas. As trocas já encontradas continuam na lista; espere alguns minutos para buscar mais.'
-            : 'A busca de trocas parou por um erro. Tente de novo.';
+            ? L('A Steam limitou as consultas. As trocas já encontradas continuam na lista; espere alguns minutos para buscar mais.', 'Steam limited the requests. The trades already found stay on the list; wait a few minutes to search again.')
+            : L('A busca de trocas parou por um erro. Tente de novo.', 'The trade search stopped because of an error. Try again.');
       }
       st.searching = false;
       st.busy = '';
@@ -1498,95 +1531,95 @@
     function offersHtml() {
       let html = '';
       if (st.offers.length) {
-        html += '<h3>Trocas com bots</h3><table><tr><th>Bot</th><th>Jogo</th><th>Você dá</th><th>Você recebe</th><th></th></tr>';
+        html += `<h3>${L('Trocas com bots', 'Trades with bots')}</h3><table><tr><th>Bot</th><th>${L('Jogo', 'Game')}</th><th>${L('Você dá', 'You give')}</th><th>${L('Você recebe', 'You get')}</th><th></th></tr>`;
         st.offers.forEach((o) => {
           const sent = o.status === 'sent';
           const games = [...new Set(o.swaps.map((w) => w.badgeName))].join(', ');
           const give = o.swaps.map((w) => w.give);
           const get = o.swaps.map((w) => w.get);
           const [out, into] = [sideValue(give), sideValue(get)];
-          const cell = (cards, value) => `<td>${thumbs(cards)}<span class="sbc-muted">${value ? money(value) : 'sem preço'}</span></td>`;
+          const cell = (cards, value) => `<td>${thumbs(cards)}<span class="sbc-muted">${value ? money(value) : L('sem preço', 'no price')}</span></td>`;
           html += `<tr><td><a href="https://steamcommunity.com/profiles/${escapeHtml(o.botId)}" target="_blank">${escapeHtml(o.botName)}</a></td>
             <td>${escapeHtml(games)}</td>${cell(give, out)}${cell(get, into)}
-            <td class="sbc-num"><button data-offer="${o.id}">${sent ? 'Abrir de novo' : 'Abrir proposta'}</button>
-              <button class="sbc-link" data-drop="${o.id}">${sent ? 'não deu certo' : 'remover'}</button>
-              <button class="sbc-link" data-ignore="${o.id}">ignorar bot</button>
-              ${out && into && out > into ? `<div class="sbc-warn">Você daria ${money(out - into)} a mais em cartas.</div>` : ''}</td></tr>`;
+            <td class="sbc-num"><button data-offer="${o.id}">${sent ? L('Abrir de novo', 'Open again') : L('Abrir proposta', 'Open offer')}</button>
+              <button class="sbc-link" data-drop="${o.id}">${sent ? L('não deu certo', 'it didn\'t work') : L('remover', 'remove')}</button>
+              <button class="sbc-link" data-ignore="${o.id}">${L('ignorar bot', 'ignore bot')}</button>
+              ${out && into && out > into ? `<div class="sbc-warn">${L(`Você daria ${money(out - into)} a mais em cartas.`, `You would give ${money(out - into)} more in cards.`)}</div>` : ''}</td></tr>`;
         });
-        html += '</table><p class="sbc-muted">Valores pela menor venda no Mercado. As cartas destas trocas não entram na compra. O bot pode recusar: nesse caso, clique em "não deu certo" para a carta voltar à lista.</p>';
+        html += `</table><p class="sbc-muted">${L('Valores pela menor venda no Mercado. As cartas destas trocas não entram na compra. O bot pode recusar: nesse caso, clique em "não deu certo" para a carta voltar à lista.', 'Values use the lowest listing on the Market. Cards in these trades are left out of the purchase. The bot may decline: if so, click "it didn\'t work" to put the card back on the list.')}</p>`;
       }
       if (!st.calculated || setsToClose() <= 0) return html;
       const possible = sum(targets().map((t) => t.need - t.left));
       if (possible > 0 && (!st.searched || st.botsLeft > 0))
-        html += `<p>Suas repetidas podem virar até ${possible} ${possible === 1 ? 'carta que falta' : 'cartas que faltam'}. <button data-act="trades">${st.searched ? 'Buscar em mais bots' : 'Buscar trocas'}</button></p>`;
+        html += `<p>${L(`Suas repetidas podem virar até ${possible} ${possible === 1 ? 'carta que falta' : 'cartas que faltam'}.`, `Your duplicates can become up to ${possible} missing ${possible === 1 ? 'card' : 'cards'}.`)} <button data-act="trades">${st.searched ? L('Buscar em mais bots', 'Search more bots') : L('Buscar trocas', 'Find trades')}</button></p>`;
       if (possible > 0) {
         const mine = GM_getValue('sbc_my_bots') || [];
-        html += `<details ${st.showBots ? 'open' : ''}><summary>Meus bots (${mine.length})</summary>
-          <p class="sbc-muted">Cole links de troca, um por linha. Eles são consultados primeiro.</p>
-          <textarea rows="4" aria-label="Links de troca dos seus bots">${escapeHtml(mine.map((b) => buildTradeUrl({ botId: b.id, token: b.token }, '').replace('&sbc=', '')).join('\n'))}</textarea>
-          <button data-act="savebots">Salvar meus bots</button></details>`;
+        html += `<details ${st.showBots ? 'open' : ''}><summary>${L('Meus bots', 'My bots')} (${mine.length})</summary>
+          <p class="sbc-muted">${L('Cole links de troca, um por linha. Eles são consultados primeiro.', 'Paste trade links, one per line. They are checked first.')}</p>
+          <textarea rows="4" aria-label="${L('Links de troca dos seus bots', 'Trade links of your bots')}">${escapeHtml(mine.map((b) => buildTradeUrl({ botId: b.id, token: b.token }, '').replace('&sbc=', '')).join('\n'))}</textarea>
+          <button data-act="savebots">${L('Salvar meus bots', 'Save my bots')}</button></details>`;
       }
-      if (st.searched && !st.offers.length) html += '<p class="sbc-muted">Nenhuma troca encontrada nos bots consultados.</p>';
+      if (st.searched && !st.offers.length) html += `<p class="sbc-muted">${L('Nenhuma troca encontrada nos bots consultados.', 'No trades found in the bots checked.')}</p>`;
       return html;
     }
 
     function resultHtml() {
-      if (needed() === 0) return '<p>Você já alcançou esse nível.</p>';
+      if (needed() === 0) return `<p>${L('Você já alcançou esse nível.', 'You have already reached this level.')}</p>`;
       const p = plan();
       const toBuy = needed() - p.usedReady;
-      const ready = `Sets prontos usados: <b>${p.usedReady}</b> de ${p.readyTotal}.`;
+      const ready = L(`Sets prontos usados: <b>${p.usedReady}</b> de ${p.readyTotal}.`, `Complete sets used: <b>${p.usedReady}</b> of ${p.readyTotal}.`);
       if (toBuy === 0)
-        return `<p>${ready} Você não precisa comprar cartas: crafte ${p.usedReady} dos seus sets prontos para chegar ao nível ${st.target}.</p>`;
+        return `<p>${ready} ${L(`Você não precisa comprar cartas: crafte ${p.usedReady} dos seus sets prontos para chegar ao nível ${st.target}.`, `You don't need to buy cards: craft ${p.usedReady} of your complete sets to reach level ${st.target}.`)}</p>`;
       if (!st.calculated) return '';
-      let html = `<p>${ready} Sets novos a completar: <b>${toBuy}</b>.</p>`;
+      let html = `<p>${ready} ${L('Sets novos a completar:', 'New sets to complete:')} <b>${toBuy}</b>.</p>`;
       if (p.picks.length) {
         const hasItems = p.picks.some((x) => x.items.length);
-        html += `<table><tr><th>Jogo</th><th>Sets</th><th>Cartas a comprar</th><th class="sbc-num">${st.mode === 'now' ? 'Comprar agora' : 'Criar ordem'}</th><th></th></tr>`;
+        html += `<table><tr><th>${L('Jogo', 'Game')}</th><th>Sets</th><th>${L('Cartas a comprar', 'Cards to buy')}</th><th class="sbc-num">${st.mode === 'now' ? L('Comprar agora', 'Buy now') : L('Criar ordem', 'Place an order')}</th><th></th></tr>`;
         p.picks.forEach(({ badge, sets, items, cost }) => {
           const id = escapeHtml(badge.id);
           const open = st.open.has(badge.id);
           html += `<tr><td><a href="${escapeHtml(badge.pageUrl)}" target="_blank">${escapeHtml(badge.name)}</a></td>
             <td>${sets}</td>
-            <td><div class="sbc-thumbs">${items.length ? `${items.map((c) => thumb(c, c.need)).join('')} <button class="sbc-link" data-open="${id}">${open ? 'ocultar' : 'ver preços'}</button>` : 'Nenhuma, fecha com as trocas'}</div></td>
+            <td><div class="sbc-thumbs">${items.length ? `${items.map((c) => thumb(c, c.need)).join('')} <button class="sbc-link" data-open="${id}">${open ? L('ocultar', 'hide') : L('ver preços', 'see prices')}</button>` : L('Nenhuma, fecha com as trocas', 'None, the trades cover it')}</div></td>
             <td class="sbc-num">${money(cost)}</td>
-            <td class="sbc-num"><button class="sbc-link" data-exclude="${id}">remover</button></td></tr>`;
+            <td class="sbc-num"><button class="sbc-link" data-exclude="${id}">${L('remover', 'remove')}</button></td></tr>`;
           if (open)
             items.forEach((c) => {
               const book = st.books[c.hash];
-              const sell = book.sell[0] ? money(book.sell[0][0]) : 'sem venda';
-              const order = book.buy[0] ? money(book.buy[0][0]) : 'sem ordem';
+              const sell = book.sell[0] ? money(book.sell[0][0]) : L('sem venda', 'no listing');
+              const order = book.buy[0] ? money(book.buy[0][0]) : L('sem ordem', 'no order');
               const value =
                 st.mode === 'order'
-                  ? `<input type="text" data-price="${escapeHtml(c.hash)}" value="${(c.price / 100).toFixed(2).replace('.', ',')}" aria-label="Valor da ordem">`
+                  ? `<input type="text" data-price="${escapeHtml(c.hash)}" value="${(c.price / 100).toFixed(2).replace('.', L(',', '.'))}" aria-label="${L('Valor da ordem', 'Order price')}">`
                   : money(c.price);
-              html += `<tr class="sbc-card"><td colspan="3">${escapeHtml(c.name)} x${c.need}: menor venda ${sell}, maior ordem ${order}</td><td class="sbc-num">${value}</td><td></td></tr>`;
+              html += `<tr class="sbc-card"><td colspan="3">${escapeHtml(c.name)} x${c.need}: ${L('menor venda', 'lowest listing')} ${sell}, ${L('maior ordem', 'highest order')} ${order}</td><td class="sbc-num">${value}</td><td></td></tr>`;
             });
         });
         html += `</table><div class="sbc-foot"><b>Total: ${money(p.total)}</b>`;
-        if (profile.balance) html += `<span class="sbc-muted">Saldo: ${escapeHtml(profile.balance)}</span>`;
+        if (profile.balance) html += `<span class="sbc-muted">${L('Saldo:', 'Balance:')} ${escapeHtml(profile.balance)}</span>`;
         const saved = st.offers.length ? plan([]) : null;
         if (saved && saved.missingSets === p.missingSets && saved.total > p.total)
-          html += `<span>Economia com as trocas: ${money(saved.total - p.total)}</span>`;
+          html += `<span>${L('Economia com as trocas:', 'Saved with trades:')} ${money(saved.total - p.total)}</span>`;
         if (hasItems)
-          html += `<button class="sbc-main" data-act="buy">${st.offers.length ? 'Comprar o restante na Steam' : 'Abrir compra na Steam'}</button>`;
+          html += `<button class="sbc-main" data-act="buy">${st.offers.length ? L('Comprar o restante na Steam', 'Buy the rest on Steam') : L('Abrir compra na Steam', 'Open purchase on Steam')}</button>`;
         html += st.links
-          .map((u, i) => `<a href="${escapeHtml(u)}" target="_blank">Parte ${i + 1} de ${st.links.length}</a>`)
+          .map((u, i) => `<a href="${escapeHtml(u)}" target="_blank">${L('Parte', 'Part')} ${i + 1} ${L('de', 'of')} ${st.links.length}</a>`)
           .join(' ');
         html += '</div>';
         const balance = parseMoney(profile.balance);
         if (profile.balance && balance !== null && balance < p.total)
-          html += '<p class="sbc-warn">Seu saldo é menor que o total.</p>';
+          html += `<p class="sbc-warn">${L('Seu saldo é menor que o total.', 'Your balance is lower than the total.')}</p>`;
         if (st.mode === 'order')
-          html += '<p class="sbc-muted">Ordem não garante a compra: ela espera alguém vender pelo seu valor. Se o valor for igual à menor venda, a compra tende a ser imediata.</p>';
+          html += `<p class="sbc-muted">${L('Ordem não garante a compra: ela espera alguém vender pelo seu valor. Se o valor for igual à menor venda, a compra tende a ser imediata.', 'An order does not guarantee the purchase: it waits for someone to sell at your price. If your price equals the lowest listing, it usually goes through right away.')}</p>`;
       }
       if (p.missingSets > 0)
-        html += `<p class="sbc-warn">Entre os jogos analisados, faltou opção para ${p.missingSets} set(s).</p>`;
+        html += `<p class="sbc-warn">${L(`Entre os jogos analisados, faltou opção para ${p.missingSets} set(s).`, `The games checked could not cover ${p.missingSets} set(s).`)}</p>`;
       if (st.limit < incomplete.length)
-        html += `<p class="sbc-muted">Mais baratos entre ${st.limit} de ${incomplete.length} insígnias incompletas, começando pelas que faltam menos cartas. <button class="sbc-link" data-act="more">Analisar mais ${Math.min(ANALYZE_STEP, incomplete.length - st.limit)}</button></p>`;
+        html += `<p class="sbc-muted">${L(`Mais baratos entre ${st.limit} de ${incomplete.length} insígnias incompletas, começando pelas que faltam menos cartas.`, `Cheapest among ${st.limit} of ${incomplete.length} incomplete badges, starting with those missing the fewest cards.`)} <button class="sbc-link" data-act="more">${L('Analisar mais', 'Check more:')} ${Math.min(ANALYZE_STEP, incomplete.length - st.limit)}</button></p>`;
       if (st.noPrice.size)
-        html += `<p class="sbc-muted">Com cartas sem preço ou não confirmadas no Mercado: ${escapeHtml([...st.noPrice].join(', '))}.</p>`;
+        html += `<p class="sbc-muted">${L('Com cartas sem preço ou não confirmadas no Mercado:', 'With cards that have no price or could not be confirmed on the Market:')} ${escapeHtml([...st.noPrice].join(', '))}.</p>`;
       if (st.excluded.size)
-        html += `<p class="sbc-muted">Você removeu ${st.excluded.size} jogo(s). <button class="sbc-link" data-act="restore">Trazer de volta</button></p>`;
+        html += `<p class="sbc-muted">${L(`Você removeu ${st.excluded.size} jogo(s).`, `You removed ${st.excluded.size} game(s).`)} <button class="sbc-link" data-act="restore">${L('Trazer de volta', 'Bring back')}</button></p>`;
       return html;
     }
 
@@ -1599,29 +1632,29 @@
         .join('')}</div></fieldset>`;
       const readyTotal = loaded().reduce((sum, b) => sum + readySets(b), 0);
       const toBuy = needed() - (st.useReady ? Math.min(readyTotal, needed()) : 0);
-      const xp = Math.max(0, xpForLevel(st.target) - profile.xp).toLocaleString('pt-BR');
+      const xp = Math.max(0, xpForLevel(st.target) - profile.xp).toLocaleString(locale());
       root.innerHTML = `
         <div class="sbc-stats">
-          <div class="sbc-stat"><span>Nível desejado</span><div class="sbc-step">
-            <button data-act="down" aria-label="Diminuir nível" ${off}>-</button>
-            <input type="number" data-act="target" aria-label="Nível desejado" min="${profile.level + 1}" max="${profile.level + 200}" value="${st.target}" ${off}>
-            <button data-act="up" aria-label="Aumentar nível" ${off}>+</button></div></div>
-          <div class="sbc-stat"><span>Faltam ${xp} XP </span><strong>${needed()} ${needed() === 1 ? 'set' : 'sets'}</strong></div>
-          <div class="sbc-stat"><span>Você já tem</span><strong>${readyTotal} ${readyTotal === 1 ? 'pronto' : 'prontos'}</strong></div>
-          <div class="sbc-stat"><span>A completar</span><strong>${toBuy} ${toBuy === 1 ? 'set' : 'sets'}</strong></div>
+          <div class="sbc-stat"><span>${L('Nível desejado', 'Target level')}</span><div class="sbc-step">
+            <button data-act="down" aria-label="${L('Diminuir nível', 'Lower level')}" ${off}>-</button>
+            <input type="number" data-act="target" aria-label="${L('Nível desejado', 'Target level')}" min="${profile.level + 1}" max="${profile.level + 200}" value="${st.target}" ${off}>
+            <button data-act="up" aria-label="${L('Aumentar nível', 'Raise level')}" ${off}>+</button></div></div>
+          <div class="sbc-stat"><span>${L(`Faltam ${xp} XP`, `${xp} XP to go`)} </span><strong>${needed()} ${needed() === 1 ? 'set' : 'sets'}</strong></div>
+          <div class="sbc-stat"><span>${L('Você já tem', 'You already have')}</span><strong>${readyTotal} ${readyTotal === 1 ? L('pronto', 'complete') : L('prontos', 'complete')}</strong></div>
+          <div class="sbc-stat"><span>${L('A completar', 'To complete')}</span><strong>${toBuy} ${toBuy === 1 ? 'set' : 'sets'}</strong></div>
         </div>
         <div class="sbc-controls">
-          ${seg('sbc_ready', 'Para fechar o nível', [['1', st.useReady, 'Usar meus sets prontos'], ['0', !st.useReady, 'Completar sets novos']])}
-          ${seg('sbc_mode', 'Como comprar', [['now', st.mode === 'now', 'Pelo menor preço'], ['order', st.mode === 'order', 'Criar ordem']])}
+          ${seg('sbc_ready', L('Para fechar o nível', 'To reach the level'), [['1', st.useReady, L('Usar meus sets prontos', 'Use my complete sets')], ['0', !st.useReady, L('Completar sets novos', 'Complete new sets')]])}
+          ${seg('sbc_mode', L('Como comprar', 'How to buy'), [['now', st.mode === 'now', L('Pelo menor preço', 'Lowest price')], ['order', st.mode === 'order', L('Criar ordem', 'Place an order')]])}
           <span class="sbc-busy sbc-muted">${escapeHtml(st.busy)}</span>
-          ${st.searching ? '<button data-act="stop">Parar busca</button>' : ''}
-          <button class="sbc-calc" data-act="calc" ${off || (toBuy === 0 ? 'disabled' : '')}>Calcular preços</button>
+          ${st.searching ? `<button data-act="stop">${L('Parar busca', 'Stop search')}</button>` : ''}
+          <button class="sbc-calc" data-act="calc" ${off || (toBuy === 0 ? 'disabled' : '')}>${L('Calcular preços', 'Calculate prices')}</button>
         </div>
         <div class="sbc-result">${st.error ? `<p class="sbc-warn">${escapeHtml(st.error)}</p>` : ''}${st.busy ? '' : resultHtml() + offersHtml()}</div>`;
       markRows(rows, details, (d) => {
         const cost = newSetCost(d, 1, { books: st.books, mode: st.mode, overrides: st.overrides });
         const est = cardsForNewSets(d, 1).some((c) => st.books[c.hash]?.est);
-        return cost ? `${est ? 'cerca de ' : ''}${money(cost)}` : null;
+        return cost ? `${est ? L('cerca de ', 'about ') : ''}${money(cost)}` : null;
       });
     }
 
@@ -1745,8 +1778,8 @@
     note.style.cssText =
       'background:#16202d;border:1px solid #588a18;color:#c6d4df;padding:12px 16px;margin:12px 0;font-size:13px';
     note.textContent = !result
-      ? 'Os valores calculados venceram. Volte ao painel de insígnias e abra a compra de novo.'
-      : `Valores preenchidos em ${result.filled} de ${result.total} cartas. Confira quantidades, preços e total antes de confirmar.`;
+      ? L('Os valores calculados venceram. Volte ao painel de insígnias e abra a compra de novo.', 'The calculated prices expired. Go back to the badges panel and open the purchase again.')
+      : L(`Valores preenchidos em ${result.filled} de ${result.total} cartas. Confira quantidades, preços e total antes de confirmar.`, `Prices filled in for ${result.filled} of ${result.total} cards. Check quantities, prices and total before you confirm.`);
     const table = first.closest('table, form') || first.parentElement;
     table.before(note);
   }
@@ -1756,12 +1789,12 @@
 
   async function fillTrade(w, pending, token, { now = Date.now(), step = 500, fetchJson, progress = {}, onProgress = () => {} }) {
     if (!pending || !token || pending.token !== token || now - pending.at > PENDING_TTL_MS)
-      return { error: 'Esta proposta venceu. Volte ao painel de insígnias e abra de novo.' };
+      return { error: L('Esta proposta venceu. Volte ao painel de insígnias e abra de novo.', 'This offer expired. Go back to the badges panel and open it again.') };
 
     const sides = [
-      { user: w.UserYou, hashes: pending.give, label: 'suas cartas', slots: 'your_slots',
+      { user: w.UserYou, hashes: pending.give, label: L('suas cartas', 'your cards'), slots: 'your_slots',
         url: (start) => `${w.g_strInventoryLoadURL}753/6/?${new URLSearchParams({ trading: 1, ...(start && { start }) })}` },
-      { user: w.UserThem, hashes: pending.get, label: 'cartas do bot', slots: 'their_slots',
+      { user: w.UserThem, hashes: pending.get, label: L('cartas do bot', 'the bot\'s cards'), slots: 'their_slots',
         url: (start) => `${w.g_strTradePartnerInventoryLoadURL}?${new URLSearchParams({
           sessionid: w.g_sessionID, partner: w.g_ulTradePartnerSteamID, appid: 753, contextid: 6, ...(start && { start }) })}` },
     ];
@@ -1775,14 +1808,14 @@
           },
           side.hashes,
           { pause: step, state: (progress[side.slots] ??= {}), onPage: (page, attempt) =>
-            onProgress(`Procurando ${side.label}: parte ${page}${attempt > 1 ? `, tentativa ${attempt}` : ''}...`) }
+            onProgress(L(`Procurando ${side.label}: parte ${page}`, `Looking for ${side.label}: part ${page}`) + (attempt > 1 ? L(`, tentativa ${attempt}`, `, attempt ${attempt}`) : '') + '...') }
         );
         Object.assign(side, found);
       } catch {
-        return { error: `A Steam não respondeu ao carregar ${side.label}. Nada foi adicionado. Tente de novo para continuar de onde parou, ou escolha outro bot.`, retry: true };
+        return { error: L(`A Steam não respondeu ao carregar ${side.label}. Nada foi adicionado. Tente de novo para continuar de onde parou, ou escolha outro bot.`, `Steam did not respond while loading ${side.label}. Nothing was added. Try again to pick up where it stopped, or choose another bot.`), retry: true };
       }
       if (side.missing.length)
-        return { error: `Nada foi adicionado. Indisponíveis para troca entre ${side.label}: ${side.missing.join(', ')}.` };
+        return { error: L(`Nada foi adicionado. Indisponíveis para troca entre ${side.label}: ${side.missing.join(', ')}.`, `Nothing was added. Not available for trade among ${side.label}: ${side.missing.join(', ')}.`) };
     }
 
     for (const side of sides) {
@@ -1803,7 +1836,7 @@
       (side) => w.document.querySelectorAll(`#${side.slots} .has_item`).length === side.hashes.length
     );
     if (!complete)
-      return { error: 'A proposta ficou incompleta. Não envie: recarregue a página para tentar de novo.' };
+      return { error: L('A proposta ficou incompleta. Não envie: recarregue a página para tentar de novo.', 'The offer is incomplete. Do not send it: reload the page to try again.') };
     return { added: pending.give.length };
   }
 
@@ -1813,7 +1846,7 @@
     const note = document.createElement('div');
     note.style.cssText =
       'background:#16202d;border:1px solid #588a18;color:#c6d4df;padding:12px 16px;margin:12px auto;max-width:900px;font-size:13px';
-    note.textContent = 'Carregando os inventários e montando a proposta...';
+    note.textContent = L('Carregando os inventários e montando a proposta...', 'Loading the inventories and preparing the offer...');
     const headline = document.querySelector('.trade_partner_headline');
     if (headline) headline.after(note);
     else document.body.prepend(note);
@@ -1827,12 +1860,12 @@
       });
       note.textContent =
         result.error ||
-        `Proposta montada: ${result.added} por ${result.added}. Confira as cartas dos dois lados e envie se estiver tudo certo. Para carregar rápido, só as cartas desta troca aparecem nos inventários.`;
+        L(`Proposta montada: ${result.added} por ${result.added}. Confira as cartas dos dois lados e envie se estiver tudo certo. Para carregar rápido, só as cartas desta troca aparecem nos inventários.`, `Offer ready: ${result.added} for ${result.added}. Check the cards on both sides and send it if everything is right. To load faster, the inventories show only the cards in this trade.`);
       if (!result.error) return;
       note.style.borderColor = '#f0b070';
       if (!result.retry) return;
       const again = document.createElement('button');
-      again.textContent = 'Continuar';
+      again.textContent = L('Continuar', 'Continue');
       again.style.marginLeft = '12px';
       again.addEventListener('click', attempt);
       note.append(again);
@@ -1893,7 +1926,7 @@
       xpForLevel, setsForLevel, readySets, maxNewSets, cardsForNewSets, toBook, buyNowPrice,
       orderPrice, unitPrice, newSetCost, planSets, parseMoney, formatLike, buildMultibuyUrls,
       isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, scriptJson,
-      tradeSets, tradeTargets, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, sortBots, parseTradeLinks, withFavorites,
+      tradeSets, tradeTargets, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, withFavorites,
       parseBadgeInfo, fillTrade,
     };
   } else if (location.pathname.startsWith('/market/multibuy')) runMultibuy();

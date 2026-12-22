@@ -90,6 +90,7 @@ Abra de novo o [link de instalação](https://raw.githubusercontent.com/gabrielh
 - **Jogos analisados:** 25 por vez, começando pelos que faltam menos cartas. Clique em "Analisar mais" para ampliar.
 - **Privacidade:** o script não pede senha nem chave da Steam. A lista pública de bots vem de `asf.justarchi.net`, consultada sem os seus cookies.
 - **Mudanças na Steam:** o script usa consultas internas do site, que podem mudar sem aviso.
+- **Idioma:** o painel abre em português se a Steam ou o navegador estiver em português, e em inglês nos demais casos. O link no alto do painel troca o idioma, e a escolha fica guardada.
 - **Outras extensões:** ele funciona sozinho e não depende de nenhuma.
 
 ## Para desenvolver

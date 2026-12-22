@@ -69,7 +69,7 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
   const calls = [];
   const opened = [];
   const a_req = [];
-  const store = { ...saved };
+  const store = { sbc_lang: 'pt', ...saved };
   const ok = (t) => ({ ok: true, status: 200, text: async () => t });
   w.fetch = async (u) => {
     calls.push(u);
@@ -250,4 +250,35 @@ test('preços: jogo que ficou mais caro na confirmação é trocado por outro', 
   await a.calc();
   await new Promise((r) => setTimeout(r, 80));
   assert.match(a.text(), /Total: R\$ 0,80/);
+});
+
+test('idioma: segue Steam ou navegador, e a escolha manda', () => {
+  assert.equal(s.detectLang(undefined, 'pt-br', 'en-US'), 'pt');
+  assert.equal(s.detectLang(undefined, 'en', 'pt-BR'), 'pt');
+  assert.equal(s.detectLang(undefined, 'es', 'en-US'), 'en');
+  assert.equal(s.detectLang('en', 'pt', 'pt-BR'), 'en');
+});
+
+test('painel em inglês não deixa texto em português e troca na hora', async () => {
+  const a = await app({ trade: true, saved: { sbc_lang: undefined } });
+  const leftovers = /[ãõçáéíóúâêô]|\b(sets? prontos?|cartas?|Faltam?|Jogo|bots consultados|Buscar|Abrir|remover|Saldo)\b/i;
+  const clean = () => {
+    const c = a.d.querySelector('#sbc_panel').cloneNode(true);
+    c.querySelectorAll('style,.sbc-lang').forEach((e) => e.remove());
+    return c.textContent.replace(/Barato|Repetidas|Pronto|Caro/g, '');
+  };
+  assert.match(a.text(), /Next level/);
+  assert.doesNotMatch(clean(), leftovers);
+  a.pick('input[name=sbc_ready][value="0"]');
+  await a.calc();
+  assert.match(a.text(), /New sets to complete/);
+  assert.doesNotMatch(clean(), leftovers);
+  a.click('[data-act=trades]');
+  await new Promise((r) => setTimeout(r, 200));
+  assert.match(a.text(), /Trades with bots/);
+  assert.doesNotMatch(clean(), leftovers);
+  a.click('.sbc-lang');
+  assert.match(a.text(), /Próximo nível.*Trocas com bots/);
+  assert.match(a.d.querySelector('#sbc_counter_badge').textContent, /completo/);
+  assert.equal(a.store.sbc_lang, 'pt');
 });

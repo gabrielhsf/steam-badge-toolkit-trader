@@ -6,7 +6,7 @@ A userscript for the Steam badges page. It shows how far you are from the level 
 
 **The script never buys anything or sends a trade on its own.** It prepares everything, and you review and confirm on Steam's own page.
 
-> The panel is in Portuguese. This guide shows each label with its English meaning.
+> The panel is available in English and Portuguese. It opens in Portuguese when Steam or your browser is in Portuguese, and in English otherwise. Use the link at the top of the panel to switch; your choice is saved.
 
 ## What it does
 
@@ -36,33 +36,33 @@ If that page doesn't open, click the Tampermonkey icon, choose **Create a new sc
 ### 3. Check that it works
 1. Sign in to Steam in your browser at [steamcommunity.com](https://steamcommunity.com).
 2. Open your profile and click **Badges**.
-3. The **Próximo nível** (Next level) panel should appear right below the XP bar.
+3. The **Next level** panel should appear right below the XP bar.
 
 ## How to use it
 
 ### Work out the next level
-1. Set the level you want in **Nível desejado** (Target level).
-2. Under **Para fechar o nível** (To reach the level), choose **Usar meus sets prontos** (Use my complete sets) or **Completar sets novos** (Complete new sets).
-3. Under **Como comprar** (How to buy), choose:
-   - **Pelo menor preço** (Lowest price): buys right away at the lowest listing.
-   - **Criar ordem** (Place an order): offers 0.01 more than the highest current order. It is usually cheaper, but someone has to sell to you. You can change the amount under **ver preços** (see prices).
-4. Click **Calcular preços** (Calculate prices).
+1. Set the level you want in **Target level**.
+2. Under **To reach the level**, choose **Use my complete sets** or **Complete new sets**.
+3. Under **How to buy**, choose:
+   - **Lowest price**: buys right away at the lowest listing.
+   - **Place an order**: offers 0.01 more than the highest current order. It is usually cheaper, but someone has to sell to you. You can change the amount under **see prices**.
+4. Click **Calculate prices**.
 
 If your complete sets are enough, the panel tells you there is nothing to buy.
 
 ### Trade duplicates
-1. After calculating, click **Buscar trocas** (Find trades). The button only appears when you have duplicates that help. It checks 25 bots at a time, and you can stop it.
-2. Compare the value of what you give (**Você dá**) and what you get (**Você recebe**). The panel warns you when you would give more.
-3. Click **Abrir proposta** (Open offer) and wait for the message **Proposta montada** (Offer ready).
+1. After calculating, click **Find trades**. The button only appears when you have duplicates that help. It checks 25 bots at a time, and you can stop it.
+2. Compare the value of what you give (**You give**) and what you get (**You get**). The panel warns you when you would give more.
+3. Click **Open offer** and wait for the message **Offer ready**.
 4. Check both sides and send it from Steam's page. Steam may ask you to confirm on your phone.
-5. If the bot declines, click **não deu certo** (it didn't work) in the panel so the card goes back to the shopping list.
+5. If the bot declines, click **it didn't work** in the panel so the card goes back to the shopping list.
 
 Cards from your complete sets are never offered.
 
-**Meus bots** (My bots): if you already have bots you trust, paste their trade links, one per line. They are checked first.
+**My bots**: if you already have bots you trust, paste their trade links, one per line. They are checked first.
 
 ### Buy what is missing
-1. Click **Abrir compra na Steam** (Open purchase on Steam), or **Comprar o restante na Steam** (Buy the rest on Steam) if there are trades.
+1. Click **Open purchase on Steam**, or **Buy the rest on Steam** if there are trades.
 2. Check the cards, quantities, prices and total.
 3. Confirm the purchase on Steam's page.
 
@@ -74,22 +74,22 @@ Once the cards arrive, craft the badges on Steam.
 |---|---|
 | The panel doesn't appear | Check the permission in step 1, make sure the script is on in Tampermonkey and reload the page |
 | Two similar panels appear | Turn off the old version, called Steam Badge Set Counter |
-| "A Steam limitou as consultas" (Steam limited the requests) | Wait a few minutes and try again. What was already read is kept while the page stays open |
-| No trades found | Click **Buscar em mais bots** (Search more bots) or buy the cards |
-| The offer stopped halfway | Click **Continuar** (Continue) to pick up where it stopped, or choose another bot |
-| The bot declined | It may no longer have the card. Click **não deu certo** and look for another one |
+| "Steam limited the requests" | Wait a few minutes and try again. What was already read is kept while the page stays open |
+| No trades found | Click **Search more bots** or buy the cards |
+| The offer stopped halfway | Click **Continue** to pick up where it stopped, or choose another bot |
+| The bot declined | It may no longer have the card. Click **it didn't work** and look for another one |
 
 ## Update
 
 Open the [install link](https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js) again, confirm the update in Tampermonkey and reload the Steam page.
 
-**If you used Steam Badge Set Counter:** the name changed in version 5.0.0, and Tampermonkey treats this as a new script. Install it with the steps above and delete the old one. You need to paste your **Meus bots** links again.
+**If you used Steam Badge Set Counter:** the name changed in version 5.0.0, and Tampermonkey treats this as a new script. Install it with the steps above and delete the old one. You need to paste your **My bots** links again.
 
 ## Good to know
 
 - **Risk:** Steam's agreement forbids scripts and automation. The script confirms nothing for you, but the risk to your account is not zero.
-- **Prices:** "cerca de" (about) marks an estimate. The total and the purchase always use the confirmed price.
-- **Games checked:** 25 at a time, starting with those missing the fewest cards. Click **Analisar mais** (Check more) to widen the search.
+- **Prices:** "about" marks an estimate. The total and the purchase always use the confirmed price.
+- **Games checked:** 25 at a time, starting with those missing the fewest cards. Click **Check more** to widen the search.
 - **Privacy:** the script never asks for your password or Steam API key. The public bot list comes from `asf.justarchi.net`, requested without your cookies.
 - **Changes on Steam:** the script uses internal requests of the site, which can change without notice.
 - **Other extensions:** it works on its own and needs none of them.
