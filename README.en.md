@@ -63,6 +63,7 @@ If your complete sets are enough, the panel tells you there is nothing to buy.
 If you only want to trade, open the **Trade duplicates** tab. It doesn't ask for a level or a purchase.
 
 1. Click **Scan ASF STM bots**. The panel reads your cards and looks for trades for cards you are missing in the same game. Each search checks up to 8 games on 25 bots, and you can stop it.
+   Trades show up as soon as they are found, and you can open one right away. The search goes on looking for other options for the same card, up to 5 per game.
 2. Click **Find more trades** to move on to the next games and bots.
 3. Compare the value of what you give and what you get. The panel warns you when you would give more.
 4. Click **Open offer** and wait for the message "Offer ready".

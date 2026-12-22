@@ -22,7 +22,7 @@ function fake(lang, shot, version) {
   const name = (id) => `${pt ? 'Jogo' : 'Game'} ${letter(id)}`;
   const card = (i) => `${pt ? 'Carta' : 'Card'} ${i + 1}`;
   const hash = (id, i) => `${id}-${card(i)}`;
-  const bots = { '76561197960265729': { 102: [0, 1, 5, 1, 1] }, '76561197960265730': { 103: [1, 1, 1, 4, 1, 0], 105: [0, 6, 1, 1, 1, 1] }, '76561197960265731': { 104: [3, 0, 1, 1, 3] } };
+  const bots = { '76561197960265729': { 102: [0, 1, 5, 1, 1] }, '76561197960265730': { 103: [1, 1, 1, 4, 1, 0], 105: [0, 6, 1, 1, 1, 1] }, '76561197960265731': { 104: [3, 0, 1, 1, 3] }, '76561197960265732': { 102: [1, 1, 3, 1, 1] } };
   const store = { sbc_lang: lang, sbc_tab: shot === 'nivel' ? 'level' : 'trades' };
   window.GM_getValue = (k) => store[k];
   window.GM_setValue = (k, v) => { store[k] = v; };

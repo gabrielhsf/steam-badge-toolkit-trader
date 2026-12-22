@@ -189,3 +189,13 @@ test('proposta some quando a carta chegou e o set já foi craftado', () => {
   const waiting = offer({ before: { '10|1': 1 }, levels: { 10: 0 } });
   assert.equal(s.settleOffers([waiting], at([1, 0], 1), 2000).length, 1);
 });
+
+test('separa trocas que cabem juntas das que disputam as mesmas cartas', () => {
+  const w = (give, get, value = 10) => ({ badgeId: '10', sets: 1, give: { index: give, value: 10 }, get: { index: get, value } });
+  const o = (id, swaps, over = {}) => ({ id, status: 'found', from: 'trades', swaps, ...over });
+  const b = badge([3, 0, 0]); // 2 repetidas, faltam c1 e c2
+  const list = s.arrangeOffers([o('a', [w(0, 1)]), o('b', [w(0, 1, 5)]), o('c', [w(0, 2)]), o('d', [w(0, 1, 20)])], [b]);
+  assert.deepEqual(list.map((x) => [x.id, x.alt]), [['a', false], ['c', false], ['d', true], ['b', true]]);
+  const sent = o('s', [w(0, 1)], { status: 'sent' });
+  assert.deepEqual(s.arrangeOffers([...list, sent], [b]).map((x) => x.id), ['s', 'c'], 'com a c1 a caminho, só a c2 ainda serve');
+});

@@ -59,7 +59,7 @@ test('nome com </script> não quebra a página de exportação', () =>
   assert.ok(!s.scriptJson('</script>').includes('</')));
 
 // Roda o script inteiro numa página simulada, com a Steam falsa.
-async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {}, orders = [], inventory = [] } = {}) {
+async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {}, orders = [], inventory = [], second = false } = {}) {
   const html = `<script>g_steamID = "76561198000000009";</script><div id="global_actions"><a class="user_avatar" href="https://steamcommunity.com/id/eu/"></a></div><a id="header_wallet_balance">R$ 1,03</a>
     <div class="profile_xp_block"><span class="friendPlayerLevelNum">76</span><span class="profile_xp_block_xp">XP ${xp}</span></div>
     <div class="profile_badges_header"></div>${row(10, 'Pronto', 2, 2)}${row(20, 'Barato', 1, 2)}${trade ? row(40, 'Repetidas', 1, 2) : ''}${many}
@@ -87,6 +87,7 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
     if (url.pathname === '/inventory/76561198000000009/753/6') return inventory ? ok(JSON.stringify({ descriptions: inventory.map(([app, nome]) => ({ tags: [
       { category: 'Game', internal_name: `app_${app}`, localized_tag_name: nome }, { category: 'item_class', internal_name: 'item_class_2' }, { category: 'cardborder', internal_name: 'cardborder_0' }] })) })) : { ok: false, status: 500, text: async () => '' };
     if (url.pathname.includes('/ajaxgetbadgeinfo/')) return ok('{"eresult":15}');
+    if (second && url.pathname.startsWith('/profiles/76561198000000002/gamecards/40/')) return ok(page({ level: 0, cards: [['R', 1], ['S', 4]] }));
     if (url.pathname.startsWith('/profiles/76561198000000001/gamecards/40/')) return ok(page({ level: 0, cards: [['R', 9], ['S', 1]] }));
     if (url.searchParams.get('xml')) return ok(url.pathname.startsWith('/id/alguem/') ? '<profile><steamID64>76561198000000001</steamID64><steamID><![CDATA[Bom <b>]]></steamID></profile>' : '<response><error>x</error></response>');
     if (url.pathname.startsWith('/profiles/')) return ok('<body class="private_profile"></body>');
@@ -198,6 +199,8 @@ test('trocas: busca a pedido, monta a proposta e tira a carta da compra', async 
   for (let i = 0; i < 200 && !a.d.querySelector('[data-offer]'); i++) await new Promise((r) => setTimeout(r, 5));
   assert.equal(a.req[0].anonymous, true, 'lista de bots vai sem cookies');
   assert.match(a.text(), /Bom <b>/);
+  assert.match(a.text(), /Procurando trocas: bot/, 'mostra a troca enquanto segue procurando');
+  await settle();
   assert.match(a.text(), /Repetidas.*Nenhuma, fecha com as trocas/);
   assert.match(a.text(), /Economia com as trocas: R\$ 0,25/);
   a.click('[data-offer]');
@@ -544,4 +547,43 @@ test('relatório inclui as cartas sem uso da insígnia no máximo', () => {
   const report = s.reportItems([], new Map(), new Map([['5', b]]));
   assert.match(s.reportText(report, 'eu', 'hoje'), /Cartas sem uso nas suas insígnias \(2\)\n\nMáx - Z \(2\)  \n/);
   assert.match(s.reportCsv(report), /"Máx";"nível máximo";"0";"Z";"2";"0";"2";"2";"u"/);
+});
+
+test('a busca segue depois da primeira troca e mostra outra opção para a mesma carta', async () => {
+  for (const tab of ['trades', 'level']) {
+    const a = await app({ trade: true, second: true, saved: { sbc_tab: tab } });
+    if (tab === 'level') await a.calc();
+    a.click('[data-act=trades]');
+    await settle();
+    assert.equal(a.d.querySelectorAll('[data-offer]').length, 2, tab);
+    assert.match(a.text(), /Outras opções para as mesmas cartas/);
+    if (tab === 'level') assert.match(a.text(), /Economia com as trocas: R\$ 0,25/, 'a opção não conta em dobro');
+    else assert.match(a.text(), /Trocas na lista1/);
+    // Abrir a opção tira da lista a que disputa a mesma carta.
+    const [first, option] = [...a.d.querySelectorAll('[data-offer]')];
+    option.click();
+    assert.equal(a.d.querySelectorAll('[data-offer]').length, 1);
+    assert.match(a.text(), /Abrir de novo/);
+    assert.ok(!a.d.querySelector(`[data-offer="${first.dataset.offer}"]`));
+  }
+});
+
+test('remover a troca principal promove a outra opção', async () => {
+  const a = await app({ trade: true, second: true, saved: { sbc_tab: 'trades' } });
+  a.click('[data-act=trades]');
+  await settle();
+  a.click('[data-drop]');
+  assert.equal(a.d.querySelectorAll('[data-offer]').length, 1);
+  assert.doesNotMatch(a.text(), /Outras opções/);
+  assert.match(a.text(), /Trocas na lista1/);
+});
+
+test('abrir uma troca com a busca em andamento não traz de volta a mesma carta', async () => {
+  const a = await app({ trade: true, second: true, saved: { sbc_tab: 'trades' } });
+  a.click('[data-act=trades]');
+  await a.until(() => a.d.querySelector('[data-offer]'));
+  a.click('[data-offer]');
+  await settle();
+  assert.equal(a.d.querySelectorAll('[data-offer]').length, 1);
+  assert.match(a.text(), /Abrir de novo/);
 });

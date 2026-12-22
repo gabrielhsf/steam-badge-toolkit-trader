@@ -61,6 +61,7 @@ Se os sets prontos já bastarem, o painel avisa que não é preciso comprar nada
 Se você só quer trocar, abra a aba **Trocar repetidas**: ela não pede nível nem compra.
 
 1. Clique em **Buscar nos bots do ASF STM**. O painel lê as suas cartas e procura trocas por cartas que faltam no mesmo jogo. Cada busca consulta até 8 jogos em 25 bots, e dá para parar.
+   As trocas aparecem assim que são encontradas, e você já pode abrir uma. A busca continua atrás de outras opções para a mesma carta, até 5 por jogo.
 2. Clique em **Buscar mais trocas** para passar aos próximos jogos e bots.
 3. Compare o valor do que você dá e do que recebe. O painel avisa quando você daria mais.
 4. Clique em **Abrir proposta** e espere o aviso "Proposta montada".

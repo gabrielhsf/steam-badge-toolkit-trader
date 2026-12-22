@@ -16,3 +16,8 @@
 - **Script separado:** duas instalações e o mesmo código em dois lugares.
 - **Botão solto no painel atual:** deixaria nível e compra na tela de quem só quer trocar.
 - **Consultar todos os jogos em cada bot:** mais de mil leituras por busca, e a Steam limita.
+
+## Outras opções (pedido posterior)
+- A busca não para mais na primeira troca: segue até o fim da etapa e mostra cada achado na hora.
+- Trocas que disputam as mesmas cartas aparecem como opções, até 5 por jogo, da mais vantajosa para a menos. Elas não contam no plano nem na compra.
+- Ao abrir uma proposta, as que disputam as mesmas cartas saem da lista. Ao remover a principal, a melhor opção assume o lugar.
