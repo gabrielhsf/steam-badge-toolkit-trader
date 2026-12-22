@@ -17,6 +17,7 @@ function fake(lang, shot, version) {
   const img = (g, i) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 40"><rect width="34" height="40" fill="${colors[(g + i) % 6]}"/><circle cx="17" cy="16" r="8" fill="#fff" opacity=".25"/><text x="17" y="21" font-family="Arial" font-size="13" fill="#fff" text-anchor="middle">${i + 1}</text></svg>`)}`;
   // id: [cópias de cada carta, preço em centavos]
   const games = { 101: [[1, 1, 1, 1, 1], 30], 102: [[3, 1, 0, 1, 2], 18], 103: [[1, 1, 1, 0, 1, 2], 22], 104: [[0, 4, 1, 1, 0], 35], 105: [[2, 0, 1, 1, 1, 1], 41], 106: [[2, 1, 0, 3, 1], 25, 5], 107: [[0, 1, 2, 0, 0, 1], 25, 5] };
+  const known = { ...games, 108: [[0, 0, 0, 0, 0], 60] }; // com o jogo de fora da lista
   const open = Object.entries(games).filter(([, g]) => !g[2]);
   const letter = (id) => String.fromCharCode(id - 36);
   const name = (id) => `${pt ? 'Jogo' : 'Game'} ${letter(id)}`;
@@ -33,7 +34,7 @@ function fake(lang, shot, version) {
     const url = new URL(u);
     const ok = (v) => ({ ok: true, status: 200, text: async () => (typeof v === 'string' ? v : JSON.stringify(v)) });
     const own = url.pathname.match(/ajaxgetbadgeinfo\/(\d+)/);
-    if (own) return ok({ eresult: 1, badgedata: { level: games[own[1]][2] || 0, bMaxed: !!games[own[1]][2], rgCards: games[own[1]][0].map((owned, i) => (
+    if (own) return ok({ eresult: 1, badgedata: { level: known[own[1]][2] || 0, bMaxed: !!known[own[1]][2], rgCards: known[own[1]][0].map((owned, i) => (
       { title: card(i), owned, markethash: hash(own[1], i), imgurl: img(+own[1], i) })) } });
     const bot = url.pathname.match(/profiles\/(\d+)\/gamecards\/(\d+)/);
     if (bot) return ok((bots[bot[1]][bot[2]] || games[bot[2]][0].map(() => 0)).map((q, i) =>
@@ -42,11 +43,11 @@ function fake(lang, shot, version) {
       { category: 'Game', internal_name: `app_${id}`, localized_tag_name: name(id) }, { category: 'item_class', internal_name: 'item_class_2' }, { category: 'cardborder', internal_name: 'cardborder_0' }] })) });
     if (url.pathname === '/market/multisell') return ok('g_rgWalletInfo = {"wallet_fee_minimum":"' + (pt ? 6 : 1) + '","wallet_fee_percent":"0.05","wallet_publisher_fee_percent_default":"0.10","wallet_market_minimum":"' + (pt ? 6 : 1) + '"};');
     if (url.searchParams.get('q') === 'QueryMyBuyOrders') return ok({ data: { eResult: 1, cTotal: 1, rgItems: [{ order: { appid: 753, hash_name: hash(102, 2), price: 15, quantity: '1', quantity_remaining: '1' } }] } });
-    const price = (id, i) => games[id][1] + ((i * 7) % 5);
+    const price = (id, i) => known[id][1] + ((i * 7) % 5);
     const [first, second] = JSON.parse(url.searchParams.get('qp'));
     if (url.searchParams.get('q') === 'Search') {
       const id = first.filters.Game[0].slice(4);
-      const all = games[id][0].map((_, i) => ({ strHash: hash(id, i), strMinSellSubtotal: `R$ 0,${price(id, i)}` }));
+      const all = known[id][0].map((_, i) => ({ strHash: hash(id, i), strMinSellSubtotal: `R$ 0,${price(id, i)}` }));
       return ok({ data: { results: all, total_count: all.length } });
     }
     const [id, label] = second.split('-');

@@ -883,3 +883,9 @@ test('cálculo automático cede a vez também ao reler um set pronto', async () 
   await a.until(() => a.store.sbc_tab === 'trades');
   assert.equal(a.calls.filter((u) => u.includes('/market/')).length, 0, 'não segue com o cálculo');
 });
+
+test('set pronto lido só na segunda vez e que já basta: mostra o aviso sem pedir clique', async () => {
+  let reads = 0;
+  const a = await app({ xp: '33,539', saved: AUTO, fail: (url) => readsBadge(url, 10) && ++reads <= 2 && down() });
+  await a.until(() => /não precisa comprar cartas: crafte 1/.test(a.text()));
+});
