@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.1.0
+// @version      5.2.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots e compras das cartas que faltam
 // @description:en  Shows complete sets, works out your next level and prepares bot trades and purchases of missing cards
 // @author       gabrielhsf
@@ -21,7 +21,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.1.0';
+  const VERSION = '5.2.0';
   const LANG_KEY = 'sbc_lang';
 
   // Português se a Steam ou o navegador estiver em português; inglês nos demais casos.
@@ -124,7 +124,7 @@
     return sets;
   }
 
-  function tradeTargets(badges, limit) {
+  function tradeTargets(badges, limit, max = MAX_TRADE_GAMES) {
     return badges
       .map((badge) => {
         const sets = tradeSets(badge, limit);
@@ -133,8 +133,18 @@
       })
       .filter((t) => t.sets > 0)
       .sort((a, b) => a.left - b.left || a.need - b.need)
-      .slice(0, MAX_TRADE_GAMES);
+      .slice(0, max);
   }
+
+  // Próximos jogos a procurar: os que passaram por menos bots, na ordem recebida.
+  function nextGroup(targets, tried, total) {
+    const seen = (t) => tried.get(t.badge.id) || 0;
+    const open = targets.filter((t) => seen(t) < total);
+    const from = Math.min(...open.map(seen));
+    return { from, games: open.filter((t) => seen(t) === from).slice(0, MAX_TRADE_GAMES) };
+  }
+
+  const losesValue = (w) => w.give.value > 0 && w.get.value > 0 && w.give.value > w.get.value;
 
   // Trocas 1 por 1 dentro do mesmo jogo. Quem não aceita qualquer carta só recebe
   // proposta em que ganha uma carta que tem menos do que a que entrega.
@@ -185,6 +195,7 @@
   function settleOffers(offers, details, now = Date.now()) {
     return offers.filter((o) => {
       if (now - o.at > OFFER_TTL_MS) return false;
+      if (!o.before) return true; // ainda não aberta
       const expected = {};
       o.swaps.forEach((w) => {
         const key = `${w.badgeId}|${w.get.index}`;
@@ -554,6 +565,7 @@
         ...info,
         name: game + (info.foil && !/foil|brilhante/i.test(game) ? ' (brilhante)' : ''),
         pageUrl: href,
+        owned,
         missing: Math.max(0, total - owned),
         ready: craftable || (total > 0 && owned === total),
       });
@@ -1149,7 +1161,19 @@
     #sbc_panel *{box-sizing:border-box}
     #sbc_panel p{margin:0 0 8px}
     #sbc_panel .sbc-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 20px;background:rgba(0,0,0,.25)}
-    #sbc_panel h2{font-size:18px;color:#fff;font-weight:400;margin:0}
+    #sbc_panel .sbc-head{padding-top:0;padding-bottom:0;min-height:52px}
+    #sbc_panel .sbc-tabs{display:flex;align-self:stretch;margin-right:auto}
+    #sbc_panel .sbc-tabs button{background:none;color:#8f98a0;font-size:16px;border-radius:0;padding:0 16px;border-bottom:3px solid transparent;border-top:3px solid transparent}
+    #sbc_panel .sbc-tabs button:first-child{margin-left:-16px}
+    #sbc_panel .sbc-tabs button:hover{color:#fff}
+    #sbc_panel .sbc-tabs button[aria-selected=true]{color:#fff;border-bottom-color:#66c0f4}
+    #sbc_panel .sbc-gear{display:flex;padding:7px;background:none;color:#8f98a0}
+    #sbc_panel .sbc-gear[aria-expanded=true]{background:#2a475e;color:#fff}
+    #sbc_panel .sbc-settings{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:flex-end;padding:14px 20px;background:rgba(0,0,0,.2);border-bottom:1px solid rgba(255,255,255,.06)}
+    #sbc_panel .sbc-settings b{font-weight:400;color:#fff}
+    #sbc_panel .sbc-wide{flex-basis:100%}
+    #sbc_panel .sbc-check{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer}
+    #sbc_panel .sbc-help{flex:1 1 300px;margin:0}
     #sbc_panel .sbc-stats{display:grid;grid-template-columns:1.3fr repeat(3,1fr);gap:1px;background:rgba(255,255,255,.06)}
     #sbc_panel .sbc-stat{background:#18222e;padding:12px 20px}
     #sbc_panel .sbc-stat span{display:block;color:#8f98a0;font-size:12px}
@@ -1178,7 +1202,7 @@
     #sbc_panel button.sbc-calc{background:#4c8bc0;margin-left:auto;padding:8px 28px}
     #sbc_panel button.sbc-main{background:#588a18;color:#eaf7c4;padding:9px 20px}
     #sbc_panel button.sbc-link{background:none;color:#7ab3d4;padding:0;text-decoration:underline}
-    #sbc_panel .sbc-lang{margin-left:auto;font-size:12px}
+    #sbc_panel .sbc-stats.sbc-three{grid-template-columns:repeat(3,1fr)}
     #sbc_panel .sbc-result{padding:14px 20px;border-top:1px solid rgba(255,255,255,.06)}
     #sbc_panel .sbc-result:empty{display:none}
     #sbc_panel table{width:100%;border-collapse:collapse;margin:8px 0}
@@ -1193,7 +1217,6 @@
     #sbc_panel .sbc-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin:12px 0}
     #sbc_panel .sbc-foot b{font-size:18px;font-weight:400;color:#fff}
     #sbc_panel .sbc-foot .sbc-main{margin-left:auto}
-    #sbc_panel summary{cursor:pointer;color:#7ab3d4;margin:8px 0}
     #sbc_panel textarea{display:block;width:100%;background:#0e151d;color:#fff;border:1px solid #3d6480;border-radius:3px;padding:6px;margin-bottom:8px;font-size:12px}
     #sbc_panel h3{font-size:14px;font-weight:400;color:#fff;margin:16px 0 0}
     #sbc_panel .sbc-warn{color:#f0b070}
@@ -1251,6 +1274,13 @@
     return `${norm(page)}/`.startsWith(`${norm(mine)}/`);
   }
 
+  const GEAR = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="5.5" stroke-width="4"/><path stroke-width="4" d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4M4.6 4.6l2.8 2.8M16.6 16.6l2.8 2.8M4.6 19.4l2.8-2.8M16.6 7.4l2.8-2.8"/></svg>';
+  const BOT_STEPS = [BOTS_STEP, 50, 100];
+  const botStep = () => (BOT_STEPS.includes(GM_getValue('sbc_bot_step')) ? GM_getValue('sbc_bot_step') : BOTS_STEP);
+  const segHtml = (name, legend, options, off = '') => `<fieldset><legend>${legend}</legend><div class="sbc-seg">${options
+    .map(([value, current, text]) => `<label><input type="radio" name="${name}" value="${value}" ${current ? 'checked' : ''} ${off}><span>${text}</span></label>`)
+    .join('')}</div></fieldset>`;
+
   function createPanel({ rows, details }) {
     const profile = readProfile();
     const anchor = document.querySelector('.profile_xp_block');
@@ -1266,25 +1296,101 @@
     const root = document.createElement('div');
     const head = document.createElement('div');
     head.className = 'sbc-head';
-    head.innerHTML = '<h2></h2><button class="sbc-link sbc-lang"></button><span class="sbc-slot"></span>';
+    const settings = document.createElement('div');
+    head.innerHTML = `<div class="sbc-tabs" role="tablist"><button role="tab" data-tab="level"></button><button role="tab" data-tab="trades"></button></div>
+      <span class="sbc-slot"></span><button class="sbc-gear" data-act="settings">${GEAR}</button>`;
     const drawHead = () => {
-      head.querySelector('h2').textContent = L('Próximo nível', 'Next level');
-      head.querySelector('.sbc-lang').textContent = L('English', 'Português');
+      const names = { level: L('Próximo nível', 'Next level'), trades: L('Trocar repetidas', 'Trade duplicates') };
+      head.querySelectorAll('[data-tab]').forEach((b) => {
+        b.textContent = names[b.dataset.tab];
+        b.setAttribute('aria-selected', String(b.dataset.tab === st.tab));
+        b.disabled = !!st.busy;
+      });
+      const gear = head.querySelector('.sbc-gear');
+      gear.title = L('Configurações', 'Settings');
+      gear.setAttribute('aria-label', gear.title);
+      gear.setAttribute('aria-expanded', String(st.settings));
     };
-    drawHead();
-    head.querySelector('.sbc-lang').addEventListener('click', () => {
-      if (st.busy) return;
-      lang = L('en', 'pt');
-      GM_setValue(LANG_KEY, lang);
-      drawHead();
-      redrawBadge();
-      st.error = '';
-      render();
+    head.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (b?.dataset.tab) {
+        st.tab = b.dataset.tab;
+        st.error = '';
+        GM_setValue('sbc_tab', st.tab);
+        render();
+      } else if (b?.dataset.act === 'settings') {
+        st.settings = !st.settings;
+        drawHead();
+        drawSettings();
+      }
     });
-    panel.append(head, root);
+
+    const botLink = (b) => buildTradeUrl({ botId: b.id, token: b.token }, '').replace('&sbc=', '');
+    // Bots incluídos ou liberados precisam ser vistos desde o começo.
+    const restartBots = () => {
+      st.botIndex = 0;
+      st.searched = false;
+      st.soloSearched = false;
+      st.tried.clear();
+      if (!st.busy) render();
+    };
+    function drawSettings(note = '') {
+      if (!st.settings) return void (settings.innerHTML = '');
+      const mine = GM_getValue('sbc_my_bots') || [];
+      const ignored = GM_getValue('sbc_ignored_bots') || [];
+      const draft = settings.querySelector('textarea')?.value ?? mine.map(botLink).join('\n');
+      const saved = GM_getValue(LANG_KEY);
+      const now = saved === 'pt' || saved === 'en' ? saved : 'auto';
+      settings.innerHTML = `<div class="sbc-settings">
+        ${segHtml('sbc_lang', L('Idioma', 'Language'), [['auto', L('Automático', 'Automatic')], ['pt', 'Português'], ['en', 'English']].map(([v, text]) => [v, v === now, text]))}
+        ${segHtml('sbc_step', L('Bots por busca', 'Bots per search'), BOT_STEPS.map((n) => [n, n === botStep(), n]))}
+        <label class="sbc-check"><input type="checkbox" name="sbc_fair" ${GM_getValue('sbc_fair') ? 'checked' : ''}> ${L('Esconder trocas em que eu dou cartas de maior valor', 'Hide trades where I give cards worth more')}</label>
+        <div class="sbc-wide"><b>${L('Meus bots', 'My bots')} (${mine.length})</b>
+          <p class="sbc-muted">${L('Cole links de troca, um por linha. Eles são consultados primeiro.', 'Paste trade links, one per line. They are checked first.')}</p>
+          <textarea rows="4" aria-label="${L('Links de troca dos seus bots', 'Trade links of your bots')}">${escapeHtml(draft)}</textarea>
+          <button data-act="savebots">${L('Salvar meus bots', 'Save my bots')}</button> <span class="sbc-muted" role="status">${escapeHtml(note)}</span></div>
+        <div class="sbc-wide"><b>${L('Bots ignorados', 'Ignored bots')} (${ignored.length})</b>
+          ${ignored.length ? `<button class="sbc-link" data-act="unignore">${L('Voltar a consultar todos', 'Check them all again')}</button>` : `<span class="sbc-muted">${L('Nenhum.', 'None.')}</span>`}</div></div>`;
+    }
+    settings.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.name === 'sbc_lang') {
+        GM_setValue(LANG_KEY, t.value);
+        lang = detectLang(t.value, document.documentElement.lang, navigator.language);
+        st.error = '';
+        redrawBadge();
+        render();
+        drawSettings();
+      } else if (t.name === 'sbc_step') GM_setValue('sbc_bot_step', Number(t.value));
+      else if (t.name === 'sbc_fair') {
+        GM_setValue('sbc_fair', t.checked);
+        if (t.checked) dropUnfair();
+        restartBots();
+      }
+    });
+    settings.addEventListener('click', (e) => {
+      const act = e.target.closest('button')?.dataset.act;
+      if (act === 'savebots') {
+        const bots = parseTradeLinks(settings.querySelector('textarea').value);
+        GM_setValue('sbc_my_bots', bots);
+        settings.querySelector('textarea').value = bots.map(botLink).join('\n');
+        restartBots();
+        drawSettings(L(`Salvo. Links válidos: ${bots.length}.`, `Saved. Valid links: ${bots.length}.`));
+      } else if (act === 'unignore') {
+        GM_setValue('sbc_ignored_bots', []);
+        restartBots();
+        drawSettings();
+      }
+    });
+    panel.append(head, settings, root);
 
     const money = (cents) => formatLike(profile.balance || 'R$ 0,00', cents);
     const st = {
+      tab: GM_getValue('sbc_tab') === 'trades' ? 'trades' : 'level',
+      settings: false,
+      tried: new Map(),
+      botsTotal: Infinity,
+      soloSearched: false,
       target: profile.level + 1,
       useReady: true,
       mode: 'now',
@@ -1312,9 +1418,22 @@
 
     const needed = () => setsForLevel(profile.xp, st.target);
     const loaded = () => [...details.values()];
-    const plan = (offers = st.offers, extra = 0) =>
+    // A aba de trocas lê mais insígnias; o cálculo de nível segue só com as que ele analisou.
+    const levelLoaded = () => {
+      const outside = new Set(incomplete.slice(st.limit).map((r) => r.id));
+      return loaded().filter((b) => !outside.has(b.id));
+    };
+    // Cada aba vê as trocas que ela achou; as propostas já abertas valem nas duas.
+    const offersOf = (tab) => st.offers.filter((o) => o.status === 'sent' || o.from === tab);
+    const dropUnfair = () => {
+      st.offers = st.offers
+        .map((o) => (o.status === 'sent' ? o : { ...o, swaps: o.swaps.filter((w) => !losesValue(w)) }))
+        .filter((o) => o.swaps.length);
+      st.links = [];
+    };
+    const plan = (offers = offersOf('level'), extra = 0) =>
       planSets({
-        badges: applyOffers(loaded(), offers), books: st.books, needed: needed() + extra, useReady: st.useReady,
+        badges: applyOffers(levelLoaded(), offers), books: st.books, needed: needed() + extra, useReady: st.useReady,
         mode: st.mode, overrides: st.overrides, excluded: st.excluded,
       });
 
@@ -1344,7 +1463,7 @@
         st.offers = settleOffers(st.offers, details);
         saveOffers();
 
-        const games = loaded().filter((b) => maxNewSets(b) > 0);
+        const games = levelLoaded().filter((b) => maxNewSets(b) > 0);
         const loose = [];
         await runBatches(games, async (badge) => {
           const prices = await loadGamePrices(badge).catch((e) => {
@@ -1380,7 +1499,7 @@
     // Na ordem, a estimativa vem da menor venda; confirmar alguns jogos a mais evita perder um mais barato.
     const unconfirmed = () => {
       const extra = st.mode === 'order' ? ORDER_MARGIN : 0;
-      const picks = [st.offers, []].flatMap((offers) => plan(offers, extra).picks);
+      const picks = [offersOf('level'), []].flatMap((offers) => plan(offers, extra).picks);
       return estimatedHashes(picks, st.books);
     };
 
@@ -1421,14 +1540,19 @@
       return needed() - (st.useReady ? Math.min(readyTotal, needed()) : 0);
     };
     const targets = () =>
-      tradeTargets(applyOffers(loaded(), st.offers).filter((b) => !st.excluded.has(b.id)), setsToClose());
+      tradeTargets(applyOffers(levelLoaded(), offersOf('level')).filter((b) => !st.excluded.has(b.id)), setsToClose());
+
+    const soloTargets = (offers = offersOf('trades')) => tradeTargets(applyOffers(loaded(), offers), Infinity, Infinity);
+    const unread = () => incomplete.filter((r) => r.owned > 0 && !details.has(r.id));
 
     async function searchTrades() {
+      const from = st.tab;
+      const solo = from === 'trades';
       st.error = '';
       st.links = [];
       st.stop = false;
       st.searching = true;
-      st.busy = L('Baixando a lista de bots...', 'Downloading the bot list...');
+      st.busy = solo ? L('Lendo suas cartas...', 'Reading your cards...') : L('Baixando a lista de bots...', 'Downloading the bot list...');
       render();
       const show = (text) => {
         st.busy = text;
@@ -1437,30 +1561,64 @@
       };
       let bots;
       try {
+        if (solo && unread().length) {
+          await runBatches(unread(), async (r) => {
+            if (st.stop) return;
+            const d = await loadBadge(r, true);
+            if (d) details.set(d.id, d);
+          }, (done, total) => show(`${L('Lendo suas cartas', 'Reading your cards')}: ${done} ${L('de', 'of')} ${total}`));
+          st.offers = settleOffers(st.offers, details);
+          saveOffers();
+        }
+      } catch (e) {
+        st.error = e instanceof BlockedError
+          ? L('A Steam limitou as consultas. Espere alguns minutos e busque de novo; o que já foi lido fica guardado.', 'Steam limited the requests. Wait a few minutes and search again; what was already read is kept.')
+          : L('Não foi possível consultar a Steam. Tente de novo.', 'Could not reach Steam. Try again.');
+      }
+      if (st.error || st.stop) {
+        st.searching = false;
+        st.busy = '';
+        return render();
+      }
+      show(L('Baixando a lista de bots...', 'Downloading the bot list...'));
+      try {
         bots = withFavorites(await loadBots(), GM_getValue('sbc_my_bots') || []);
       } catch {
         st.error = L('Não foi possível baixar a lista de bots. Tente de novo mais tarde.', 'Could not download the bot list. Try again later.');
       }
       try {
         const ignored = new Set(GM_getValue('sbc_ignored_bots') || []);
-        const used = new Set(st.offers.map((o) => o.botId));
-        const wanted = targets();
-        // Outros jogos em busca: os bots já vistos precisam ser olhados de novo.
-        const scope = wanted.map((t) => `${t.badge.id}x${t.sets}`).sort().join();
-        if (scope !== st.scope) st.botIndex = 0;
-        st.scope = scope;
-        const end = Math.min((bots || []).length, st.botIndex + BOTS_STEP);
-        while (bots && st.botIndex < end && !st.stop) {
-          const now = new Map(applyOffers(loaded(), st.offers).map((b) => [b.id, b]));
+        const used = new Set(offersOf(from).filter((o) => !solo || o.status === 'sent').map((o) => o.botId));
+        const total = (bots || []).length;
+        if (bots) st.botsTotal = total;
+        const group = solo ? nextGroup(soloTargets(), st.tried, total) : null;
+        const wanted = solo ? group.games : targets();
+        if (!solo) {
+          // Outros jogos em busca: os bots já vistos precisam ser olhados de novo.
+          const scope = wanted.map((t) => `${t.badge.id}x${t.sets}`).sort().join();
+          if (scope !== st.scope) st.botIndex = 0;
+          st.scope = scope;
+        }
+        let index = solo ? group.from : st.botIndex;
+        const end = Math.min(total, index + botStep());
+        const advance = () => {
+          index += 1;
+          if (solo) wanted.forEach((t) => st.tried.set(t.badge.id, index));
+          else st.botIndex = index;
+        };
+        while (bots && wanted.length && index < end && !st.stop) {
+          const now = new Map(applyOffers(loaded(), offersOf(from)).map((b) => [b.id, b]));
           const state = wanted.map((t) => ({ ...t, badge: now.get(t.badge.id), ...tradeBalance(now.get(t.badge.id), t.sets) }));
           const closed = sum(state.filter((t) => !t.need).map((t) => t.sets));
           const open = state.filter((t) => t.need && t.spare);
-          if (!open.length || closed >= setsToClose()) break;
+          if (!open.length || (!solo && closed >= setsToClose())) break;
 
-          const bot = bots[st.botIndex];
-          st.botIndex += 1;
-          if (ignored.has(bot.id) || used.has(bot.id)) continue;
-          show(L(`Procurando trocas: bot ${st.botIndex} de ${bots.length}`, `Looking for trades: bot ${st.botIndex} of ${bots.length}`));
+          const bot = bots[index];
+          if (ignored.has(bot.id) || used.has(bot.id)) {
+            advance();
+            continue;
+          }
+          show(L(`Procurando trocas: bot ${index + 1} de ${bots.length}`, `Looking for trades: bot ${index + 1} of ${bots.length}`));
           const found = await runBatches(open, async (t) => {
             const theirQty = await loadBotCards(bot, t.badge);
             if (!theirQty) return [];
@@ -1474,20 +1632,27 @@
             const out = [];
             for (const w of swaps)
               out.push({ badgeId: t.badge.id, badgeName: t.badge.name, give: await side(w.give), get: await side(w.get) });
-            return out.filter((w) => w.give.hash && w.get.hash);
+            return out.filter((w) => w.give.hash && w.get.hash && !(GM_getValue('sbc_fair') && losesValue(w)));
           });
           const swaps = found.filter(Boolean).flat();
-          if (swaps.length)
-            st.offers.push({ id: newToken(), botId: bot.id, botName: bot.name, token: bot.token, status: 'found', at: Date.now(), swaps });
+          // Bot que já tem troca na lista, vinda de outro grupo de jogos: junta tudo numa proposta.
+          const same = solo && st.offers.find((o) => o.botId === bot.id && o.status === 'found' && o.from === from);
+          if (same) same.swaps.push(...swaps);
+          else if (swaps.length)
+            st.offers.push({ id: newToken(), botId: bot.id, botName: bot.name, token: bot.token, status: 'found', from, at: Date.now(), swaps });
+          advance();
           await sleep(FETCH_DELAY_MS);
         }
-        st.searched = !!bots;
-        // Fica só o que ajuda no plano atual.
-        const useful = new Set(plan().picks.map((p) => p.badge.id));
-        st.offers = st.offers
-          .map((o) => (o.status === 'sent' ? o : { ...o, swaps: o.swaps.filter((w) => useful.has(w.badgeId)) }))
-          .filter((o) => o.swaps.length);
-        st.botsLeft = bots ? bots.length - st.botIndex : 0;
+        if (solo) st.soloSearched = !!bots;
+        else {
+          st.searched = !!bots;
+          // Fica só o que ajuda no plano atual.
+          const useful = new Set(plan().picks.map((p) => p.badge.id));
+          st.offers = st.offers
+            .map((o) => (o.status === 'sent' || o.from !== from ? o : { ...o, swaps: o.swaps.filter((w) => useful.has(w.badgeId)) }))
+            .filter((o) => o.swaps.length);
+          st.botsLeft = bots ? bots.length - st.botIndex : 0;
+        }
       } catch (e) {
         st.error =
           e instanceof BlockedError
@@ -1510,6 +1675,11 @@
       });
       if (offer.status !== 'sent') {
         offer.status = 'sent';
+        // As mesmas repetidas podem estar prometidas numa troca achada pela outra aba.
+        const games = new Set(offer.swaps.map((w) => w.badgeId));
+        st.offers = st.offers
+          .map((o) => (o.status === 'sent' || o.from === offer.from ? o : { ...o, swaps: o.swaps.filter((w) => !games.has(w.badgeId)) }))
+          .filter((o) => o.swaps.length);
         offer.at = Date.now();
         offer.before = {};
         offer.swaps.forEach((w) => {
@@ -1531,9 +1701,11 @@
 
     function offersHtml() {
       let html = '';
-      if (st.offers.length) {
+      const solo = st.tab === 'trades';
+      const offers = offersOf(st.tab);
+      if (offers.length) {
         html += `<h3>${L('Trocas com bots', 'Trades with bots')}</h3><table><tr><th>Bot</th><th>${L('Jogo', 'Game')}</th><th>${L('Você dá', 'You give')}</th><th>${L('Você recebe', 'You get')}</th><th></th></tr>`;
-        st.offers.forEach((o) => {
+        offers.forEach((o) => {
           const sent = o.status === 'sent';
           const games = [...new Set(o.swaps.map((w) => w.badgeName))].join(', ');
           const give = o.swaps.map((w) => w.give);
@@ -1547,21 +1719,46 @@
               <button class="sbc-link" data-ignore="${o.id}">${L('ignorar bot', 'ignore bot')}</button>
               ${out && into && out > into ? `<div class="sbc-warn">${L(`Você daria ${money(out - into)} a mais em cartas.`, `You would give ${money(out - into)} more in cards.`)}</div>` : ''}</td></tr>`;
         });
-        html += `</table><p class="sbc-muted">${L('Valores pela menor venda no Mercado. As cartas destas trocas não entram na compra. O bot pode recusar: nesse caso, clique em "não deu certo" para a carta voltar à lista.', 'Values use the lowest listing on the Market. Cards in these trades are left out of the purchase. The bot may decline: if so, click "it didn\'t work" to put the card back on the list.')}</p>`;
+        html += `</table><p class="sbc-muted">${L(`Valores pela menor venda no Mercado. ${solo ? '' : 'As cartas destas trocas não entram na compra. '}O bot pode recusar: nesse caso, clique em "não deu certo" para a carta voltar à lista.`, `Values use the lowest listing on the Market. ${solo ? '' : 'Cards in these trades are left out of the purchase. '}The bot may decline: if so, click "it didn't work" to put the card back on the list.`)}</p>`;
       }
+      if (solo) return html;
       if (!st.calculated || setsToClose() <= 0) return html;
       const possible = sum(targets().map((t) => t.need - t.left));
       if (possible > 0 && (!st.searched || st.botsLeft > 0))
         html += `<p>${L(`Suas repetidas podem virar até ${possible} ${possible === 1 ? 'carta que falta' : 'cartas que faltam'}.`, `Your duplicates can become up to ${possible} missing ${possible === 1 ? 'card' : 'cards'}.`)} <button data-act="trades">${st.searched ? L('Buscar em mais bots', 'Search more bots') : L('Buscar trocas', 'Find trades')}</button></p>`;
-      if (possible > 0) {
-        const mine = GM_getValue('sbc_my_bots') || [];
-        html += `<details ${st.showBots ? 'open' : ''}><summary>${L('Meus bots', 'My bots')} (${mine.length})</summary>
-          <p class="sbc-muted">${L('Cole links de troca, um por linha. Eles são consultados primeiro.', 'Paste trade links, one per line. They are checked first.')}</p>
-          <textarea rows="4" aria-label="${L('Links de troca dos seus bots', 'Trade links of your bots')}">${escapeHtml(mine.map((b) => buildTradeUrl({ botId: b.id, token: b.token }, '').replace('&sbc=', '')).join('\n'))}</textarea>
-          <button data-act="savebots">${L('Salvar meus bots', 'Save my bots')}</button></details>`;
-      }
-      if (st.searched && !st.offers.length) html += `<p class="sbc-muted">${L('Nenhuma troca encontrada nos bots consultados.', 'No trades found in the bots checked.')}</p>`;
+      if (st.searched && !offers.length) html += `<p class="sbc-muted">${L('Nenhuma troca encontrada nos bots consultados.', 'No trades found in the bots checked.')}</p>`;
       return html;
+    }
+
+    function soloHtml() {
+      const read = !unread().length;
+      const left = soloTargets();
+      const more = nextGroup(left, st.tried, st.botsTotal).games.length;
+      const base = soloTargets(st.offers.filter((o) => o.status === 'sent'));
+      const listed = sum(offersOf('trades').map((o) => o.swaps.length));
+      const off = st.busy ? 'disabled' : '';
+      const stat = (label, value) => `<div class="sbc-stat"><span>${label}</span><strong>${value}</strong></div>`;
+      const seen = read || details.size > 0 && st.soloSearched;
+      const help = L(
+        `Troca as suas repetidas por cartas que faltam no mesmo jogo. Os sets completos ficam guardados. Cada busca consulta até ${MAX_TRADE_GAMES} jogos em ${botStep()} bots, começando pelos mais perto de fechar um set.`,
+        `Swaps your duplicates for cards you are missing in the same game. Complete sets are kept. Each search checks up to ${MAX_TRADE_GAMES} games on ${botStep()} bots, starting with those closest to a full set.`
+      );
+      let note = '';
+      if (!st.busy && seen) {
+        if (!base.length) note = L('Nenhuma repetida sua ajuda a completar outro set.', 'None of your duplicates help complete another set.');
+        else if (st.soloSearched && !listed) note = L('Nenhuma troca encontrada nos bots consultados.', 'No trades found in the bots checked.');
+        else if (!left.length && listed) note = L('Todas as repetidas que ajudam já estão nas trocas abaixo.', 'All the duplicates that help are already in the trades below.');
+        else if (st.soloSearched && !more) note = L('Todos os jogos com repetidas já foram consultados.', 'All games with duplicates were checked.');
+      }
+      return `${seen ? `<div class="sbc-stats sbc-three">
+          ${stat(L('Repetidas para trocar', 'Duplicates to trade'), sum(base.map((t) => t.need - t.left)))}
+          ${stat(L('Jogos com troca possível', 'Games with possible trades'), base.length)}
+          ${stat(L('Trocas na lista', 'Trades on the list'), listed)}</div>` : ''}
+        <div class="sbc-controls"><p class="sbc-muted sbc-help">${help}</p>
+          <span class="sbc-busy sbc-muted">${escapeHtml(st.busy)}</span>
+          ${st.searching ? `<button data-act="stop">${L('Parar busca', 'Stop search')}</button>` : ''}
+          <button class="sbc-calc" data-act="trades" ${off || (read && !more ? 'disabled' : '')}>${st.soloSearched && more ? L('Buscar mais trocas', 'Find more trades') : L('Buscar nos bots do ASF STM', 'Scan ASF STM bots')}</button></div>
+        <div class="sbc-result">${st.error ? `<p class="sbc-warn">${escapeHtml(st.error)}</p>` : ''}${note ? `<p>${note}</p>` : ''}${st.busy ? '' : offersHtml()}</div>`;
     }
 
     function resultHtml() {
@@ -1598,11 +1795,11 @@
         });
         html += `</table><div class="sbc-foot"><b>Total: ${money(p.total)}</b>`;
         if (profile.balance) html += `<span class="sbc-muted">${L('Saldo:', 'Balance:')} ${escapeHtml(profile.balance)}</span>`;
-        const saved = st.offers.length ? plan([]) : null;
+        const saved = offersOf('level').length ? plan([]) : null;
         if (saved && saved.missingSets === p.missingSets && saved.total > p.total)
           html += `<span>${L('Economia com as trocas:', 'Saved with trades:')} ${money(saved.total - p.total)}</span>`;
         if (hasItems)
-          html += `<button class="sbc-main" data-act="buy">${st.offers.length ? L('Comprar o restante na Steam', 'Buy the rest on Steam') : L('Abrir compra na Steam', 'Open purchase on Steam')}</button>`;
+          html += `<button class="sbc-main" data-act="buy">${offersOf('level').length ? L('Comprar o restante na Steam', 'Buy the rest on Steam') : L('Abrir compra na Steam', 'Open purchase on Steam')}</button>`;
         html += st.links
           .map((u, i) => `<a href="${escapeHtml(u)}" target="_blank">${L('Parte', 'Part')} ${i + 1} ${L('de', 'of')} ${st.links.length}</a>`)
           .join(' ');
@@ -1625,16 +1822,15 @@
     }
 
     function render() {
+      drawHead();
       // Qualquer mudança que traga ao plano um preço só estimado passa pela confirmação.
-      if (st.calculated && !st.busy && setsToClose() > 0 && unconfirmed().length) return void confirmPrices();
+      if (st.tab === 'level' && st.calculated && !st.busy && setsToClose() > 0 && unconfirmed().length) return void confirmPrices();
       const off = st.busy ? 'disabled' : '';
-      const seg = (name, legend, options) => `<fieldset><legend>${legend}</legend><div class="sbc-seg">${options
-        .map(([value, current, text]) => `<label><input type="radio" name="${name}" value="${value}" ${current ? 'checked' : ''} ${off}><span>${text}</span></label>`)
-        .join('')}</div></fieldset>`;
+      const seg = (name, legend, options) => segHtml(name, legend, options, off);
       const readyTotal = loaded().reduce((sum, b) => sum + readySets(b), 0);
       const toBuy = needed() - (st.useReady ? Math.min(readyTotal, needed()) : 0);
       const xp = Math.max(0, xpForLevel(st.target) - profile.xp).toLocaleString(locale());
-      root.innerHTML = `
+      root.innerHTML = st.tab === 'trades' ? soloHtml() : `
         <div class="sbc-stats">
           <div class="sbc-stat"><span>${L('Nível desejado', 'Target level')}</span><div class="sbc-step">
             <button data-act="down" aria-label="${L('Diminuir nível', 'Lower level')}" ${off}>-</button>
@@ -1707,12 +1903,7 @@
         st.offers = st.offers.filter((o) => o !== gone);
         st.links = [];
         saveOffers();
-        render();
-      } else if (act === 'savebots') {
-        GM_setValue('sbc_my_bots', parseTradeLinks(root.querySelector('textarea').value));
-        st.botIndex = 0;
-        st.searched = false;
-        st.showBots = true;
+        drawSettings();
         render();
       } else if (act === 'trades') searchTrades();
       else if (act === 'stop') st.stop = true;
@@ -1927,7 +2118,7 @@
       xpForLevel, setsForLevel, readySets, maxNewSets, cardsForNewSets, toBook, buyNowPrice,
       orderPrice, unitPrice, newSetCost, planSets, parseMoney, formatLike, buildMultibuyUrls,
       isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, scriptJson,
-      tradeSets, tradeTargets, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, withFavorites,
+      tradeSets, tradeTargets, nextGroup, losesValue, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, withFavorites,
       parseBadgeInfo, fillTrade,
     };
   } else if (location.pathname.startsWith('/market/multibuy')) runMultibuy();

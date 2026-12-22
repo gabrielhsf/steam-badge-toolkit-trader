@@ -115,7 +115,7 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
     throw new Error(`tempo esgotado: ${w.document.body.textContent.replace(/\s+/g, ' ').slice(-600)}`);
   };
   const d = w.document;
-  await until(() => d.querySelector('#sbc_panel h2'));
+  await until(() => d.querySelector('#sbc_panel [data-tab]'));
   const text = () => d.querySelector('#sbc_panel').textContent.replace(/\s+/g, ' ');
   const pick = (sel, value) => { const el = d.querySelector(sel); if (value !== undefined) el.value = value; else el.checked = true; el.dispatchEvent(new w.Event('change', { bubbles: true })); };
   const click = (sel) => d.querySelector(sel).click();
@@ -264,10 +264,10 @@ test('painel em inglês não deixa texto em português e troca na hora', async (
   const leftovers = /[ãõçáéíóúâêô]|\b(sets? prontos?|cartas?|Faltam?|Jogo|bots consultados|Buscar|Abrir|remover|Saldo)\b/i;
   const clean = () => {
     const c = a.d.querySelector('#sbc_panel').cloneNode(true);
-    c.querySelectorAll('style,.sbc-lang').forEach((e) => e.remove());
+    c.querySelectorAll('style').forEach((e) => e.remove());
     return c.textContent.replace(/Barato|Repetidas|Pronto|Caro/g, '');
   };
-  assert.match(a.text(), /Next level/);
+  assert.match(a.text(), /Next level.*Trade duplicates/);
   assert.doesNotMatch(clean(), leftovers);
   a.pick('input[name=sbc_ready][value="0"]');
   await a.calc();
@@ -277,8 +277,67 @@ test('painel em inglês não deixa texto em português e troca na hora', async (
   await new Promise((r) => setTimeout(r, 200));
   assert.match(a.text(), /Trades with bots/);
   assert.doesNotMatch(clean(), leftovers);
-  a.click('.sbc-lang');
+  a.click('[data-act=settings]');
+  assert.match(a.text(), /My bots.*Ignored bots/);
+  a.d.querySelectorAll('.sbc-settings label').forEach((l) => /Português/.test(l.textContent) && l.remove());
+  assert.doesNotMatch(clean(), leftovers);
+  a.click('[data-act=settings]');
+  a.click('[data-act=settings]');
+  a.pick('input[name=sbc_lang][value=pt]');
   assert.match(a.text(), /Próximo nível.*Trocas com bots/);
   assert.match(a.d.querySelector('#sbc_counter_badge').textContent, /completo/);
   assert.equal(a.store.sbc_lang, 'pt');
+});
+
+const settle = (ms = 150) => new Promise((r) => setTimeout(r, ms));
+
+test('aba de trocas: funciona sem calcular nível nem preço de compra', async () => {
+  const a = await app({ trade: true, saved: { sbc_tab: 'trades' } });
+  assert.doesNotMatch(a.d.querySelector('#sbc_panel > div:last-child').textContent, /Nível desejado|XP|Calcular/);
+  assert.match(a.text(), /Buscar nos bots do ASF STM/);
+  assert.equal(a.req.length, 0, 'não busca sem pedido');
+  a.click('[data-act=trades]');
+  await settle();
+  assert.match(a.text(), /Bom <b>.*Repetidas/);
+  assert.equal(a.calls.filter((u) => u.includes('q=Search')).length, 0, 'não consulta preço dos jogos');
+  assert.equal(a.d.querySelector('[data-act=buy]'), null);
+  // A troca achada aqui não muda o plano de nível até a proposta ser aberta.
+  a.click('[data-tab=level]');
+  assert.equal(a.store.sbc_tab, 'level');
+  assert.equal(a.d.querySelector('[data-offer]'), null);
+  a.click('[data-tab=trades]');
+  a.click('[data-offer]');
+  assert.deepEqual([...a.store.sbc_trade.give, ...a.store.sbc_trade.get], ['40-R', '40-S']);
+  a.click('[data-tab=level]');
+  assert.match(a.text(), /Abrir de novo/);
+});
+
+test('aba de trocas: cálculo de nível continua restrito aos jogos dele e aceita recalcular com trocas', async () => {
+  const a = await app({ trade: true });
+  await a.calc();
+  a.click('[data-act=trades]');
+  await settle();
+  assert.ok(a.d.querySelector('[data-offer]'));
+  await a.calc();
+  assert.doesNotMatch(a.text(), /Não foi possível/);
+  assert.ok(a.d.querySelector('[data-offer]'));
+});
+
+test('configurações: valor, bots ignorados e meus bots', async () => {
+  const a = await app({ trade: true, saved: { sbc_tab: 'trades', sbc_ignored_bots: ['76561198000000001'] } });
+  a.click('[data-act=trades]');
+  await settle();
+  assert.equal(a.d.querySelector('[data-offer]'), null);
+  assert.match(a.text(), /Nenhuma troca encontrada/);
+  a.click('[data-act=settings]');
+  a.click('[data-act=unignore]');
+  assert.equal(a.store.sbc_ignored_bots.length, 0);
+  a.pick('.sbc-settings textarea', 'https://steamcommunity.com/tradeoffer/new/?partner=39734273&token=abc');
+  a.click('[data-act=savebots]');
+  assert.equal(a.store.sbc_my_bots.length, 1);
+  a.pick('input[name=sbc_fair]');
+  assert.equal(a.store.sbc_fair, true);
+  a.click('[data-act=trades]');
+  await settle();
+  assert.ok(a.d.querySelector('[data-offer]'), 'mesmo valor dos dois lados continua');
 });

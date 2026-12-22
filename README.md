@@ -2,7 +2,7 @@
 
 **Português** | [English](README.en.md)
 
-Script para a página de insígnias da Steam. Ele mostra quanto falta para o nível que você quer e o caminho mais barato para chegar lá: usar os sets que você já tem, trocar cartas repetidas com bots ou comprar as que faltam.
+Script para a página de insígnias da Steam. Ele mostra quanto falta para o nível que você quer e o caminho mais barato para chegar lá: usar os sets que você já tem, trocar cartas repetidas com bots ou comprar as que faltam. Se você não liga para o nível, use só a aba de trocas.
 
 **O script nunca compra nem envia trocas sozinho.** Ele prepara tudo, e você confere e confirma na página da Steam.
 
@@ -34,7 +34,7 @@ Se a tela não abrir, clique no ícone do Tampermonkey, escolha **Criar um novo 
 ### 3. Confira
 1. Entre na Steam pelo navegador, em [steamcommunity.com](https://steamcommunity.com).
 2. Abra o seu perfil e clique em **Insígnias**.
-3. O painel **Próximo nível** deve aparecer logo abaixo da barra de XP.
+3. O painel, com as abas **Próximo nível** e **Trocar repetidas**, deve aparecer logo abaixo da barra de XP.
 
 ## Usar
 
@@ -49,15 +49,27 @@ Se a tela não abrir, clique no ícone do Tampermonkey, escolha **Criar um novo 
 Se os sets prontos já bastarem, o painel avisa que não é preciso comprar nada.
 
 ### Trocar repetidas
-1. Depois do cálculo, clique em **Buscar trocas**. O botão só aparece quando você tem repetidas que ajudam. São consultados 25 bots por vez, e dá para parar.
-2. Compare o valor do que você dá e do que recebe. O painel avisa quando você daria mais.
-3. Clique em **Abrir proposta** e espere o aviso "Proposta montada".
-4. Confira os dois lados e envie pela página da Steam. A Steam pode pedir a confirmação no celular.
-5. Se o bot recusar, clique em **não deu certo** no painel para a carta voltar à compra.
+Se você só quer trocar, abra a aba **Trocar repetidas**: ela não pede nível nem compra.
 
-As cartas dos seus sets prontos nunca são oferecidas.
+1. Clique em **Buscar nos bots do ASF STM**. O painel lê as suas cartas e procura trocas por cartas que faltam no mesmo jogo. Cada busca consulta até 8 jogos em 25 bots, e dá para parar.
+2. Clique em **Buscar mais trocas** para passar aos próximos jogos e bots.
+3. Compare o valor do que você dá e do que recebe. O painel avisa quando você daria mais.
+4. Clique em **Abrir proposta** e espere o aviso "Proposta montada".
+5. Confira os dois lados e envie pela página da Steam. A Steam pode pedir a confirmação no celular.
+6. Se o bot recusar, clique em **não deu certo** no painel para a carta voltar à lista.
 
-**Meus bots:** se você já tem bots de confiança, cole os links de troca deles, um por linha. Eles são consultados primeiro.
+Para trocar e subir de nível, calcule os preços na aba **Próximo nível** e clique em **Buscar trocas**. As cartas trocadas saem da compra.
+
+As cartas dos seus sets prontos nunca são oferecidas, e insígnias no nível máximo ficam de fora.
+
+### Configurar
+Clique na engrenagem, no alto do painel:
+
+- **Idioma:** automático, português ou inglês.
+- **Bots por busca:** 25, 50 ou 100. Com mais bots, a busca demora mais, e a Steam pode limitar as consultas.
+- **Esconder trocas em que eu dou cartas de maior valor.**
+- **Meus bots:** cole os links de troca dos bots em que você confia, um por linha. Eles são consultados primeiro.
+- **Bots ignorados:** volte a consultar os bots que você ignorou.
 
 ### Comprar o que falta
 1. Clique em **Abrir compra na Steam** (ou **Comprar o restante na Steam**, se houver trocas).
@@ -73,7 +85,7 @@ Depois que as cartas chegarem, faça as insígnias na própria Steam.
 | O painel não aparece | Confira a permissão do passo 1, veja se o script está ligado no Tampermonkey e recarregue a página |
 | Aparecem dois painéis parecidos | Desative a versão antiga, chamada Steam Badge Set Counter |
 | "A Steam limitou as consultas" | Espere alguns minutos e tente de novo. O que já foi lido fica guardado enquanto a página estiver aberta |
-| Nenhuma troca encontrada | Clique em "Buscar em mais bots" ou compre as cartas |
+| Nenhuma troca encontrada | Clique em "Buscar mais trocas" (ou "Buscar em mais bots", na aba do nível) ou compre as cartas |
 | A proposta parou no meio | Clique em "Continuar" para retomar de onde parou, ou escolha outro bot |
 | O bot recusou | Ele pode já não ter a carta. Clique em "não deu certo" e busque outro |
 
@@ -90,7 +102,7 @@ Abra de novo o [link de instalação](https://raw.githubusercontent.com/gabrielh
 - **Jogos analisados:** 25 por vez, começando pelos que faltam menos cartas. Clique em "Analisar mais" para ampliar.
 - **Privacidade:** o script não pede senha nem chave da Steam. A lista pública de bots vem de `asf.justarchi.net`, consultada sem os seus cookies.
 - **Mudanças na Steam:** o script usa consultas internas do site, que podem mudar sem aviso.
-- **Idioma:** o painel abre em português se a Steam ou o navegador estiver em português, e em inglês nos demais casos. O link no alto do painel troca o idioma, e a escolha fica guardada.
+- **Idioma:** o painel abre em português se a Steam ou o navegador estiver em português, e em inglês nos demais casos. Dá para trocar na engrenagem.
 - **Outras extensões:** ele funciona sozinho e não depende de nenhuma.
 
 ## Para desenvolver

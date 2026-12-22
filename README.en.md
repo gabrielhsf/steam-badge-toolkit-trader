@@ -2,11 +2,11 @@
 
 [Português](README.md) | **English**
 
-A userscript for the Steam badges page. It shows how far you are from the level you want and the cheapest way to get there: using the sets you already have, trading duplicate cards with bots, or buying the missing ones.
+A userscript for the Steam badges page. It shows how far you are from the level you want and the cheapest way to get there: using the sets you already have, trading duplicate cards with bots, or buying the missing ones. If you don't care about your level, use just the trading tab.
 
 **The script never buys anything or sends a trade on its own.** It prepares everything, and you review and confirm on Steam's own page.
 
-> The panel is available in English and Portuguese. It opens in Portuguese when Steam or your browser is in Portuguese, and in English otherwise. Use the link at the top of the panel to switch; your choice is saved.
+> The panel is available in English and Portuguese. It opens in Portuguese when Steam or your browser is in Portuguese, and in English otherwise. You can change it under the gear icon.
 
 ## What it does
 
@@ -36,7 +36,7 @@ If that page doesn't open, click the Tampermonkey icon, choose **Create a new sc
 ### 3. Check that it works
 1. Sign in to Steam in your browser at [steamcommunity.com](https://steamcommunity.com).
 2. Open your profile and click **Badges**.
-3. The **Next level** panel should appear right below the XP bar.
+3. The panel, with the **Next level** and **Trade duplicates** tabs, should appear right below the XP bar.
 
 ## How to use it
 
@@ -51,15 +51,27 @@ If that page doesn't open, click the Tampermonkey icon, choose **Create a new sc
 If your complete sets are enough, the panel tells you there is nothing to buy.
 
 ### Trade duplicates
-1. After calculating, click **Find trades**. The button only appears when you have duplicates that help. It checks 25 bots at a time, and you can stop it.
-2. Compare the value of what you give (**You give**) and what you get (**You get**). The panel warns you when you would give more.
-3. Click **Open offer** and wait for the message **Offer ready**.
-4. Check both sides and send it from Steam's page. Steam may ask you to confirm on your phone.
-5. If the bot declines, click **it didn't work** in the panel so the card goes back to the shopping list.
+If you only want to trade, open the **Trade duplicates** tab. It doesn't ask for a level or a purchase.
 
-Cards from your complete sets are never offered.
+1. Click **Scan ASF STM bots**. The panel reads your cards and looks for trades for cards you are missing in the same game. Each search checks up to 8 games on 25 bots, and you can stop it.
+2. Click **Find more trades** to move on to the next games and bots.
+3. Compare the value of what you give and what you get. The panel warns you when you would give more.
+4. Click **Open offer** and wait for the message "Offer ready".
+5. Check both sides and send it from Steam's page. Steam may ask you to confirm on your phone.
+6. If the bot declines, click **it didn't work** in the panel to put the card back on the list.
 
-**My bots**: if you already have bots you trust, paste their trade links, one per line. They are checked first.
+To trade and level up, calculate prices on the **Next level** tab and click **Find trades**. Traded cards are left out of the purchase.
+
+Cards from your complete sets are never offered, and badges at the maximum level are left out.
+
+### Settings
+Click the gear at the top of the panel:
+
+- **Language:** automatic, Portuguese or English.
+- **Bots per search:** 25, 50 or 100. With more bots the search takes longer, and Steam may limit the requests.
+- **Hide trades where I give cards worth more.**
+- **My bots:** paste the trade links of bots you trust, one per line. They are checked first.
+- **Ignored bots:** go back to checking the bots you ignored.
 
 ### Buy what is missing
 1. Click **Open purchase on Steam**, or **Buy the rest on Steam** if there are trades.
@@ -75,7 +87,7 @@ Once the cards arrive, craft the badges on Steam.
 | The panel doesn't appear | Check the permission in step 1, make sure the script is on in Tampermonkey and reload the page |
 | Two similar panels appear | Turn off the old version, called Steam Badge Set Counter |
 | "Steam limited the requests" | Wait a few minutes and try again. What was already read is kept while the page stays open |
-| No trades found | Click **Search more bots** or buy the cards |
+| No trades found | Click **Find more trades** (or **Search more bots** on the level tab) or buy the cards |
 | The offer stopped halfway | Click **Continue** to pick up where it stopped, or choose another bot |
 | The bot declined | It may no longer have the card. Click **it didn't work** and look for another one |
 

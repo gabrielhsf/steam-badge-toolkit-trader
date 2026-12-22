@@ -151,3 +151,17 @@ test('valor de um lado da troca', () => {
   assert.equal(s.sideValue([{ value: 67 }, { value: null }]), null);
   assert.equal(s.sideValue([]), null);
 });
+
+test('grupo de jogos: menos bots vistos primeiro, no máximo 8', () => {
+  const list = Array.from({ length: 10 }, (_, i) => ({ badge: { id: String(i) } }));
+  const tried = new Map([['0', 25], ['1', 25]]);
+  const g = s.nextGroup(list, tried, 100);
+  assert.deepEqual([g.from, g.games.map((t) => t.badge.id).join('')], [0, '23456789']);
+  list.slice(2).forEach((t) => tried.set(t.badge.id, 100));
+  assert.deepEqual([s.nextGroup(list, tried, 100).from, s.nextGroup(list, tried, 100).games.length], [25, 2]);
+  assert.equal(s.nextGroup(list, tried, 25).games.length, 0);
+});
+test('troca justa: só barra quando os dois preços são conhecidos', () => {
+  const w = (give, get) => s.losesValue({ give: { value: give }, get: { value: get } });
+  assert.deepEqual([w(24, 18), w(18, 24), w(20, 20), w(null, 5), w(5, null)], [true, false, false, false, false]);
+});
