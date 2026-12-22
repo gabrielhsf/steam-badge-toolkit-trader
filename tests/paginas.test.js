@@ -59,16 +59,17 @@ test('nome com </script> não quebra a página de exportação', () =>
   assert.ok(!s.scriptJson('</script>').includes('</')));
 
 // Roda o script inteiro numa página simulada, com a Steam falsa.
-async function app({ rateLimit = false, xp = '33,439' } = {}) {
+async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {} } = {}) {
   const html = `<div id="global_actions"><a class="user_avatar" href="https://steamcommunity.com/id/eu/"></a></div><a id="header_wallet_balance">R$ 1,03</a>
     <div class="profile_xp_block"><span class="friendPlayerLevelNum">76</span><span class="profile_xp_block_xp">XP ${xp}</span></div>
-    <div class="profile_badges_header"></div>${row(10, 'Pronto', 2, 2)}${row(20, 'Barato', 1, 2)}
+    <div class="profile_badges_header"></div>${row(10, 'Pronto', 2, 2)}${row(20, 'Barato', 1, 2)}${trade ? row(40, 'Repetidas', 1, 2) : ''}
     <div class="profile_paging"><span class="page_current">1</span><a class="pagelink">2</a></div>`;
   const dom = new JSDOM(html, { url: 'https://steamcommunity.com/id/eu/badges/', runScripts: 'outside-only' });
   const w = dom.window;
   const calls = [];
   const opened = [];
-  const store = {};
+  const a_req = [];
+  const store = { ...saved };
   const ok = (t) => ({ ok: true, status: 200, text: async () => t });
   w.fetch = async (u) => {
     calls.push(u);
@@ -77,6 +78,11 @@ async function app({ rateLimit = false, xp = '33,439' } = {}) {
     if (url.pathname.includes('/gamecards/10/')) return ok(page({ level: 0, craft: true, cards: [['A', 1], ['B', 1]] }));
     if (url.pathname.includes('/gamecards/20/')) return ok(page({ level: 4, cards: [['C', 1], ['D', 0]], links: ['20-D'] }));
     if (url.pathname.includes('/gamecards/30/')) return ok(page({ level: 0, cards: [['E', 0]], links: ['30-E'] }));
+    if (url.pathname.endsWith('/ajaxgetbadgeinfo/40')) return ok(JSON.stringify({ eresult: 1, badgedata: { level: 0, bMaxed: false,
+      rgCards: [{ title: 'R', owned: 3, markethash: '40-R', imgurl: '' }, { title: 'S', owned: 0, markethash: '40-S', imgurl: '' }] } }));
+    if (url.pathname.includes('/ajaxgetbadgeinfo/')) return ok('{"eresult":15}');
+    if (url.pathname.startsWith('/profiles/76561198000000001/gamecards/40/')) return ok(page({ level: 0, cards: [['R', 9], ['S', 1]] }));
+    if (url.pathname.startsWith('/profiles/')) return ok('<body class="private_profile"></body>');
     if (rateLimit) return { ok: false, status: 429, text: async () => '' };
     const [, hash] = JSON.parse(url.searchParams.get('qp'));
     if (url.pathname.endsWith('/actions')) {
@@ -89,7 +95,12 @@ async function app({ rateLimit = false, xp = '33,439' } = {}) {
     return ok(JSON.stringify({ data: { success: true, data: { rgCompactSellOrders: [p, 50], rgCompactBuyOrders: [p - 2, 5], eCurrency: 7 } } }));
   };
   w.open = (u) => opened.push(u);
-  w.GM_setValue = (k, v) => (store[k] = v);
+  w.GM_setValue = (k, v) => (store[k] = JSON.parse(JSON.stringify(v)));
+  w.GM_getValue = (k) => store[k];
+  w.GM_xmlhttpRequest = (o) => { a_req.push(o); o.onload({ status: 200, responseText: JSON.stringify({ Success: true, Result: [
+    { SteamIDText: '76561198000000002', TradeToken: 'x', Nickname: 'Fechado', MatchEverything: true, MatchableTypes: [5], TotalItemsCount: 9 },
+    { SteamIDText: '76561198000000001', TradeToken: 'y', Nickname: 'Bom <b>', MatchEverything: true, MatchableTypes: [5], TotalItemsCount: 5 },
+    { SteamIDText: '76561198000000003', TradeToken: 'z', Nickname: 'SemCartas', MatchEverything: true, MatchableTypes: [3], TotalItemsCount: 50 }] }) }); };
   w.setTimeout = ((orig) => (fn, ms) => orig(fn, ms >= 10000 ? ms : 0))(w.setTimeout.bind(w));
   w.eval(fs.readFileSync(FILE, 'utf8'));
   const until = async (fn) => {
@@ -102,7 +113,7 @@ async function app({ rateLimit = false, xp = '33,439' } = {}) {
   const pick = (sel, value) => { const el = d.querySelector(sel); if (value !== undefined) el.value = value; else el.checked = true; el.dispatchEvent(new w.Event('change', { bubbles: true })); };
   const click = (sel) => d.querySelector(sel).click();
   const calc = async () => { click('[data-act=calc]'); await until(() => !d.querySelector('[data-act=calc]').disabled); };
-  return { w, d, calls, opened, store, text, pick, click, calc };
+  return { w, d, req: a_req, calls, opened, store, text, pick, click, calc };
 }
 
 test('painel: usa o set pronto e compra só o mais barato', async () => {
@@ -157,4 +168,57 @@ test('painel: consulta limitada avisa e não inventa preço', async () => {
   await a.calc();
   assert.match(a.text(), /limitou as consultas/);
   assert.equal(a.d.querySelector('[data-act=buy]'), null);
+});
+
+test('trocas: busca a pedido, monta a proposta e tira a carta da compra', async () => {
+  const a = await app({ trade: true });
+  await a.calc();
+  assert.equal(a.req.length, 0, 'não baixa bots sem pedido');
+  assert.match(a.text(), /repetidas podem virar até 1 carta/);
+  a.click('[data-act=trades]');
+  for (let i = 0; i < 200 && !a.d.querySelector('[data-offer]'); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(a.req[0].anonymous, true, 'lista de bots vai sem cookies');
+  assert.match(a.text(), /Bom <b>/);
+  assert.match(a.text(), /Repetidas.*Nenhuma, fecha com as trocas/);
+  assert.match(a.text(), /Economia com as trocas: R\$ 0,25/);
+  a.click('[data-offer]');
+  assert.deepEqual([...a.store.sbc_trade.give, ...a.store.sbc_trade.get], ['40-R', '40-S']);
+  assert.match(a.opened[0], /tradeoffer\/new\/\?partner=39734273&token=y&sbc=/);
+  const key = Object.keys(a.store).find((k) => k.startsWith('sbc_offers:'));
+  assert.equal(a.store[key].length, 1);
+
+  const again = await app({ trade: true, saved: { [key]: a.store[key] } });
+  assert.match(again.text(), /Abrir de novo/, 'proposta aberta sobrevive ao recarregar');
+  again.click('[data-drop]');
+  assert.equal(again.store[key].length, 0);
+});
+
+test('proposta na Steam: carrega só as cartas da troca e nunca envia', async () => {
+  const make = () => {
+    const w = new JSDOM('<div id="your_slots"></div><div id="their_slots"></div>', { runScripts: 'outside-only' }).window;
+    const user = (slot) => ({ cLoadsInFlight: 0, rgContexts: {}, OnLoadInventoryComplete(t) {
+      this.cLoadsInFlight -= 1;
+      const rg = t.responseJSON.rgInventory;
+      this.rgContexts = { 753: { 6: { inventory: { rgInventory: rg, BuildInventoryDisplayElements() { Object.values(rg).forEach((x) => (x.element = { slot })); } } } } };
+    } });
+    Object.assign(w, { UserYou: user('your_slots'), UserThem: user('their_slots'), moved: 0, g_sessionID: 's',
+      g_ulTradePartnerSteamID: '7', g_strInventoryLoadURL: 'https://x/eu/', g_strTradePartnerInventoryLoadURL: 'https://x/bot/' });
+    w.MoveItemToTrade = (el) => { w.moved += 1; w.document.getElementById(el.slot).insertAdjacentHTML('beforeend', '<i class="has_item"></i>'); };
+    w.ToggleReady = () => assert.fail('não pode confirmar');
+    return w;
+  };
+  const inv = (names) => ({ success: true, more: false, rgInventory: Object.fromEntries(names.map((n, i) => [i + 1, { classid: n, instanceid: 0 }])),
+    rgDescriptions: Object.fromEntries(names.map((n) => [`${n}_0`, { market_hash_name: n, tradable: 1 }])) });
+  const run = (w, bot, token = 't') => s.fillTrade(w, { token: 't', at: 1000, give: ['40-R'], get: ['40-S'] }, token,
+    { now: 1000, step: 1, fetchJson: async (u) => (u.startsWith('https://x/eu/') ? inv(['z', '40-R']) : bot()) });
+  const good = make();
+  assert.deepEqual(await run(good, () => inv(['40-S', 'y'])), { added: 1 });
+  assert.equal(Object.keys(good.UserThem.rgContexts[753][6].inventory.rgInventory).length, 1);
+  assert.equal(good.UserThem.cLoadsInFlight, 0);
+  for (const [bot, msg] of [[() => inv(['y']), /Nada foi adicionado.*40-S/], [() => { throw new Error('timeout'); }, /não respondeu/]]) {
+    const w = make();
+    assert.match((await run(w, bot)).error, msg);
+    assert.equal(w.moved, 0);
+  }
+  assert.match((await run(make(), () => inv([]), 'outro')).error, /venceu/);
 });

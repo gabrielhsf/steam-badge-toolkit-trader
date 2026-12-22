@@ -1,22 +1,25 @@
 // ==UserScript==
 // @name         Steam Badge Set Counter
 // @namespace    http://tampermonkey.net/
-// @version      4.0.0
-// @description  Conta sets completos, calcula o próximo nível e prepara a compra das cartas faltantes na página da Steam
+// @version      4.1.0
+// @description  Conta sets completos, calcula o próximo nível e prepara trocas e compras das cartas faltantes na página da Steam
 // @author       You
 // @match        https://steamcommunity.com/id/*/badges*
 // @match        https://steamcommunity.com/profiles/*/badges*
 // @match        https://steamcommunity.com/market/multibuy*
+// @match        https://steamcommunity.com/tradeoffer/new/*
+// @connect      asf.justarchi.net
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @grant        GM_deleteValue
+// @grant        GM_xmlhttpRequest
+// @grant        unsafeWindow
 // @run-at       document-idle
 // ==/UserScript==
 
 (function () {
   'use strict';
 
-  const VERSION = '4.0.0';
+  const VERSION = '4.1.0';
   const XP_PER_SET = 100;
   const MAX_LEVEL = 5;
   const MAX_LEVEL_FOIL = 1;
@@ -26,6 +29,13 @@
   const PENDING_TTL_MS = 15 * 60 * 1000;
   const ANALYZE_STEP = 25;
   const ITEMS_PER_PURCHASE = 20;
+  const BOTS_URL = 'https://asf.justarchi.net/Api/Listing/Bots';
+  const BOTS_TTL_MS = 10 * 60 * 1000;
+  const BOTS_STEP = 25;
+  const MAX_TRADE_GAMES = 8;
+  const BOT_CARDS_TTL_MS = 30 * 60 * 1000;
+  const OFFER_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+  const TRADING_CARD_TYPE = 5; // tipo "carta" na lista de bots do ASF
   const EVENT_NAME = /\b(sale|awards|promoção|liquidação)\b.*20\d\d/i;
 
   // ─── Regras de nível ──────────────────────────────────────────────────────
@@ -57,12 +67,172 @@
     return levelsLeft(badge) - readySets(badge);
   }
 
+  // Cópias contando as trocas já combinadas (delta).
+  const held = (card) => card.qty + (card.delta || 0);
+
   // Cartas a comprar para completar `count` sets além dos que já estão prontos.
   function cardsForNewSets(badge, count) {
     const target = readySets(badge) + count;
     return badge.cards
-      .map((c) => ({ ...c, need: Math.max(0, target - c.qty) }))
+      .map((c) => ({ ...c, need: Math.max(0, target - held(c)) }))
       .filter((c) => c.need > 0);
+  }
+
+  // ─── Regras de troca ──────────────────────────────────────────────────────
+
+  const sum = (list) => list.reduce((a, b) => a + b, 0);
+
+  // Faltantes e repetidas para ter `sets` sets além dos prontos.
+  function tradeBalance(badge, sets) {
+    const target = readySets(badge) + sets;
+    return {
+      need: sum(badge.cards.map((c) => Math.max(0, target - held(c)))),
+      spare: sum(badge.cards.map((c) => Math.max(0, held(c) - target))),
+    };
+  }
+
+  // Maior número de sets que as repetidas cobrem; 1 se só ajudam em parte; 0 se não ajudam.
+  function tradeSets(badge, limit) {
+    const max = Math.min(limit, maxNewSets(badge));
+    if (max < 1) return 0;
+    const first = tradeBalance(badge, 1);
+    if (!first.need || !first.spare) return 0;
+    let sets = 1;
+    while (sets < max) {
+      const next = tradeBalance(badge, sets + 1);
+      if (next.spare < next.need) break;
+      sets += 1;
+    }
+    return sets;
+  }
+
+  function tradeTargets(badges, limit) {
+    return badges
+      .map((badge) => {
+        const sets = tradeSets(badge, limit);
+        const { need, spare } = sets ? tradeBalance(badge, sets) : { need: 0, spare: 0 };
+        return { badge, sets, need, left: Math.max(0, need - spare) };
+      })
+      .filter((t) => t.sets > 0)
+      .sort((a, b) => a.left - b.left || a.need - b.need)
+      .slice(0, MAX_TRADE_GAMES);
+  }
+
+  // Trocas 1 por 1 dentro do mesmo jogo. Quem não aceita qualquer carta só recebe
+  // proposta em que ganha uma carta que tem menos do que a que entrega.
+  function planSwaps({ badge, sets, theirQty, anyCard }) {
+    const target = readySets(badge) + sets;
+    const mine = badge.cards.map(held);
+    const theirs = [...theirQty];
+    const swaps = [];
+    for (;;) {
+      let best = null;
+      mine.forEach((have, get) => {
+        if (have >= target || !(theirs[get] > 0)) return;
+        mine.forEach((extra, give) => {
+          if (extra <= target) return;
+          if (!anyCard && theirs[give] >= theirs[get]) return;
+          if (!best || theirs[give] < theirs[best.give]) best = { give, get };
+        });
+      });
+      if (!best) return swaps;
+      mine[best.give] -= 1;
+      mine[best.get] += 1;
+      theirs[best.give] += 1;
+      theirs[best.get] -= 1;
+      swaps.push(best);
+    }
+  }
+
+  // Cópia das insígnias com as trocas combinadas já descontadas.
+  function applyOffers(badges, offers) {
+    const delta = {};
+    offers.forEach((o) =>
+      o.swaps.forEach((w) => {
+        const add = (index, n) => {
+          const key = `${w.badgeId}|${index}`;
+          delta[key] = (delta[key] || 0) + n;
+        };
+        add(w.give.index, -1);
+        add(w.get.index, 1);
+      })
+    );
+    return badges.map((b) => ({
+      ...b,
+      cards: b.cards.map((c, i) => ({ ...c, delta: delta[`${b.id}|${i}`] || 0 })),
+    }));
+  }
+
+  // Tira as propostas cujas cartas já chegaram e as antigas demais.
+  function settleOffers(offers, details, now = Date.now()) {
+    return offers.filter((o) => {
+      if (now - o.at > OFFER_TTL_MS) return false;
+      const expected = {};
+      o.swaps.forEach((w) => {
+        const key = `${w.badgeId}|${w.get.index}`;
+        expected[key] = (expected[key] ?? o.before[key] ?? 0) + 1;
+      });
+      return !Object.entries(expected).every(([key, qty]) => {
+        const [id, index] = key.split('|');
+        const badge = details.get(id);
+        return badge && badge.cards[index]?.qty >= qty;
+      });
+    });
+  }
+
+  function buildTradeUrl(offer, token) {
+    const partner = BigInt(offer.botId) - BigInt('76561197960265728');
+    const q = new URLSearchParams({ partner: String(partner), token: offer.token, sbc: token });
+    return `https://steamcommunity.com/tradeoffer/new/?${q}`;
+  }
+
+  // Procura as cartas no inventário parte por parte e para assim que acha todas.
+  // `state` guarda o progresso: se a Steam falhar, a próxima chamada retoma dali.
+  async function findItems(fetchPage, hashes, { pause = 500, retries = 4, onPage = () => {}, state = {} } = {}) {
+    if (!state.left) Object.assign(state, { left: [...hashes], items: [], start: 0, page: 1, done: false });
+    while (state.left.length && !state.done) {
+      let data = null;
+      for (let attempt = 1; !data; attempt++) {
+        onPage(state.page, attempt);
+        try {
+          data = await fetchPage(state.start);
+        } catch (e) {
+          if (attempt >= retries) throw e;
+          // Limite de consultas pede espera maior (15 s, 30 s, 60 s) que uma falha comum.
+          await sleep(pause * (e instanceof BlockedError ? 30 : 6) * 2 ** (attempt - 1));
+        }
+      }
+      for (const [id, asset] of Object.entries(data.rgInventory || {})) {
+        const item = { ...asset, ...(data.rgDescriptions || {})[`${asset.classid}_${asset.instanceid}`] };
+        const at = item.tradable ? state.left.indexOf(item.market_hash_name) : -1;
+        if (at < 0) continue;
+        state.left.splice(at, 1);
+        state.items.push({ ...item, id });
+      }
+      state.done = !data.more || !(data.more_start > state.start);
+      state.start = data.more_start;
+      state.page += 1;
+      if (state.left.length && !state.done) await sleep(pause);
+    }
+    return { items: state.items, missing: state.left };
+  }
+
+  // Aceita links de troca, um por linha.
+  function parseTradeLinks(text) {
+    const found = new Map();
+    for (const m of String(text).matchAll(/partner=(\d+)&(?:amp;)?token=([\w-]+)/g)) {
+      const id = String(BigInt(m[1]) + BigInt('76561197960265728'));
+      found.set(id, { id, token: m[2] });
+    }
+    return [...found.values()];
+  }
+
+  // Os seus bots vêm primeiro. Fora da lista do ASF, são tratados como "aceita qualquer carta".
+  function withFavorites(bots, favorites) {
+    const known = new Map(bots.map((b) => [b.id, b]));
+    const mine = favorites.map((f) => ({ name: `Bot ${f.id.slice(-5)}`, any: true, ...known.get(f.id), ...f }));
+    const ids = new Set(favorites.map((f) => f.id));
+    return [...mine, ...bots.filter((b) => !ids.has(b.id))];
   }
 
   // ─── Regras de preço (sempre em centavos) ─────────────────────────────────
@@ -298,13 +468,49 @@
       event: level > max || (level >= max && craftable) || (!info.foil && EVENT_NAME.test(name)),
       cards,
     };
+    return withCounts(badge);
+  }
+
+  function withCounts(badge) {
     const sets = readySets(badge);
     const canGrow = maxNewSets(badge) > 0;
-    cards.forEach((c) => {
+    badge.cards.forEach((c) => {
       c.neededForNext = canGrow ? Math.max(0, sets + 1 - c.qty) : 0;
       c.surplus = Math.max(0, c.qty - sets);
     });
     return { ...badge, sets };
+  }
+
+  // Dados da própria conta: já trazem o nome exato de cada carta no Mercado.
+  function parseBadgeInfo(json, row) {
+    const data = json && json.eresult === 1 ? json.badgedata : null;
+    if (!data || !(data.rgCards || []).length) return null;
+    const decode = (h) => {
+      try {
+        return decodeURIComponent(h);
+      } catch {
+        return h;
+      }
+    };
+    const level = Number(data.level) || 0;
+    const max = row.foil ? MAX_LEVEL_FOIL : MAX_LEVEL;
+    return withCounts({
+      id: row.id,
+      appid: row.appid,
+      foil: row.foil,
+      name: row.name,
+      pageUrl: row.pageUrl,
+      level,
+      event: !data.bMaxed && (level >= max || (!row.foil && EVENT_NAME.test(row.name))),
+      cards: data.rgCards.map((c) => ({
+        name: c.title || c.name || '???',
+        qty: Number(c.owned) || 0,
+        img: c.imgurl || '',
+        owned: Number(c.owned) > 0,
+        hash: c.markethash ? decode(c.markethash) : null,
+        guesses: [],
+      })),
+    });
   }
 
   function parseBadgeRows(doc) {
@@ -344,9 +550,9 @@
   class BlockedError extends Error {}
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  async function request(url, headers) {
+  async function request(url, headers, timeout = 15000) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 15000);
+    const timer = setTimeout(() => ctrl.abort(), timeout);
     try {
       const res = await fetch(url, { credentials: 'include', headers, signal: ctrl.signal });
       if (res.status === 429) throw new BlockedError('A Steam limitou as consultas.');
@@ -360,6 +566,85 @@
   async function fetchDoc(url) {
     return new DOMParser().parseFromString(await request(url), 'text/html');
   }
+
+  async function loadBadge(row, own) {
+    if (own) {
+      try {
+        const url = row.pageUrl
+          .replace(/\/gamecards\/(\d+)\/?/, '/ajaxgetbadgeinfo/$1')
+          .replace(/#.*$/, '');
+        const badge = parseBadgeInfo(JSON.parse(await request(url)), row);
+        if (badge) return badge;
+      } catch (e) {
+        if (e instanceof BlockedError) throw e;
+      }
+    }
+    return parseBadgePage(await fetchDoc(row.pageUrl), row.pageUrl, row.name);
+  }
+
+  // A consulta por jogo custa o mesmo em qualquer bot, e os pequenos quase nunca têm a carta.
+  // Primeiro os de 20 a 100 mil itens; os acima disso demoram na proposta e vêm depois.
+  function sortBots(bots) {
+    const size = (b) => {
+      const n = b.TotalInventoryCount;
+      if (n > 100000) return 2;
+      return n > 20000 ? 0 : n > 5000 ? 1 : 3;
+    };
+    return [...bots].sort(
+      (a, b) =>
+        size(a) - size(b) ||
+        b.MatchEverything - a.MatchEverything ||
+        b.TotalItemsCount - a.TotalItemsCount
+    );
+  }
+
+  // Lista pública de bots do ASF. Vai sem cookies: nada da sua conta é enviado.
+  async function loadBots() {
+    const cached = GM_getValue('sbc_bots');
+    if (cached && Date.now() - cached.at < BOTS_TTL_MS) return cached.bots;
+    const text = await new Promise((resolve, reject) =>
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url: BOTS_URL,
+        anonymous: true,
+        timeout: 20000,
+        onload: (r) => (r.status === 200 ? resolve(r.responseText) : reject(new Error(`HTTP ${r.status}`))),
+        onerror: () => reject(new Error('rede')),
+        ontimeout: () => reject(new Error('tempo')),
+      })
+    );
+    const bots = sortBots(
+      (JSON.parse(text).Result || []).filter(
+        (b) => b.TradeToken && b.SteamIDText && (b.MatchableTypes || []).includes(TRADING_CARD_TYPE)
+      )
+    )
+      .map((b) => ({ id: b.SteamIDText, name: b.Nickname || b.SteamIDText, token: b.TradeToken, any: !!b.MatchEverything }));
+    GM_setValue('sbc_bots', { at: Date.now(), bots });
+    return bots;
+  }
+
+  // Casa as cartas pelo nome; se houver nome repetido ou diferente, vale a posição.
+  function alignQty(mine, theirs) {
+    if (mine.length !== theirs.length) return null;
+    const byName = new Map(theirs.map((c) => [c.name, c.qty]));
+    const safe = byName.size === theirs.length && mine.every((c) => byName.has(c.name));
+    return mine.map((c, i) => (safe ? byName.get(c.name) : theirs[i].qty));
+  }
+
+  // Quantidades de cartas de um bot num jogo: uma página leve, nunca o inventário inteiro.
+  const botCards = new Map();
+  async function loadBotCards(bot, badge) {
+    const key = `${bot.id}|${badge.id}`;
+    const hit = botCards.get(key);
+    if (hit && Date.now() - hit.at < BOT_CARDS_TTL_MS) return hit.qty;
+    const url = `https://steamcommunity.com/profiles/${bot.id}/gamecards/${badge.appid}/${badge.foil ? '?border=1' : ''}`;
+    const theirs = parseBadgePage(await fetchDoc(url), url);
+    const qty = theirs ? alignQty(badge.cards, theirs.cards) : null;
+    botCards.set(key, { at: Date.now(), qty });
+    return qty;
+  }
+
+  const newToken = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
   async function marketQuery(route, action, ...params) {
     const q = new URLSearchParams({ q: action, qp: JSON.stringify(params) });
@@ -849,6 +1134,9 @@
     #sbc_panel .sbc-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin:12px 0}
     #sbc_panel .sbc-foot b{font-size:18px;font-weight:400;color:#fff}
     #sbc_panel .sbc-foot .sbc-main{margin-left:auto}
+    #sbc_panel summary{cursor:pointer;color:#7ab3d4;margin:8px 0}
+    #sbc_panel textarea{display:block;width:100%;background:#0e151d;color:#fff;border:1px solid #3d6480;border-radius:3px;padding:6px;margin-bottom:8px;font-size:12px}
+    #sbc_panel h3{font-size:14px;font-weight:400;color:#fff;margin:16px 0 0}
     #sbc_panel .sbc-warn{color:#f0b070}
     #sbc_panel .sbc-muted{color:#8f98a0}
     #sbc_panel a{color:#7ab3d4}
@@ -904,7 +1192,7 @@
     return `${norm(page)}/`.startsWith(`${norm(mine)}/`);
   }
 
-  function createPanel({ rows, details, onDetail }) {
+  function createPanel({ rows, details }) {
     const profile = readProfile();
     const anchor = document.querySelector('.profile_xp_block');
     if (!anchor || profile.xp === null || profile.level === null) return;
@@ -937,15 +1225,23 @@
       noPrice: new Set(),
       open: new Set(),
       links: [],
+      offers: [],
+      botIndex: 0,
+      searching: false,
+      searched: false,
+      stop: false,
     };
+    const offersKey = `sbc_offers:${new URL(document.querySelector('#global_actions a.user_avatar').href, location.href).pathname}`;
+    st.offers = settleOffers(GM_getValue(offersKey) || [], details);
+    const saveOffers = () => GM_setValue(offersKey, st.offers.filter((o) => o.status === 'sent'));
     // As que faltam menos cartas primeiro: costumam ser as mais baratas de fechar.
     const incomplete = rows.filter((r) => !r.ready).sort((a, b) => a.missing - b.missing);
 
     const needed = () => setsForLevel(profile.xp, st.target);
     const loaded = () => [...details.values()];
-    const plan = () =>
+    const plan = (offers = st.offers) =>
       planSets({
-        badges: loaded(), books: st.books, needed: needed(), useReady: st.useReady,
+        badges: applyOffers(loaded(), offers), books: st.books, needed: needed(), useReady: st.useReady,
         mode: st.mode, overrides: st.overrides, excluded: st.excluded,
       });
 
@@ -969,9 +1265,11 @@
       try {
         const pending = incomplete.slice(0, st.limit).filter((r) => !details.has(r.id));
         await runBatches(pending, async (r) => {
-          const d = parseBadgePage(await fetchDoc(r.pageUrl), r.pageUrl, r.name);
-          if (d) onDetail(d);
+          const d = await loadBadge(r, true);
+          if (d) details.set(d.id, d);
         }, progress('Lendo insígnias'));
+        st.offers = settleOffers(st.offers, details);
+        saveOffers();
 
         const cards = loaded()
           .filter((b) => maxNewSets(b) > 0)
@@ -999,12 +1297,153 @@
 
     function buy(picks) {
       const items = picks.flatMap((p) => p.items.map((c) => ({ hash: c.hash, qty: c.need, price: c.price })));
-      const token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      const token = newToken();
       GM_setValue('sbc_pending', {
         token, at: Date.now(),
         items: Object.fromEntries(items.map((i) => [i.hash, { qty: i.qty, price: i.price }])),
       });
       return buildMultibuyUrls(items, token);
+    }
+
+    const setsToClose = () => {
+      const readyTotal = sum(loaded().map(readySets));
+      return needed() - (st.useReady ? Math.min(readyTotal, needed()) : 0);
+    };
+    const targets = () =>
+      tradeTargets(applyOffers(loaded(), st.offers).filter((b) => !st.excluded.has(b.id)), setsToClose());
+
+    async function searchTrades() {
+      st.error = '';
+      st.links = [];
+      st.stop = false;
+      st.searching = true;
+      st.busy = 'Baixando a lista de bots...';
+      render();
+      const show = (text) => {
+        st.busy = text;
+        const el = root.querySelector('.sbc-busy');
+        if (el) el.textContent = text;
+      };
+      let bots;
+      try {
+        bots = withFavorites(await loadBots(), GM_getValue('sbc_my_bots') || []);
+      } catch {
+        st.error = 'Não foi possível baixar a lista de bots. Tente de novo mais tarde.';
+      }
+      try {
+        const ignored = new Set(GM_getValue('sbc_ignored_bots') || []);
+        const used = new Set(st.offers.map((o) => o.botId));
+        const wanted = targets();
+        // Outros jogos em busca: os bots já vistos precisam ser olhados de novo.
+        const scope = wanted.map((t) => `${t.badge.id}x${t.sets}`).sort().join();
+        if (scope !== st.scope) st.botIndex = 0;
+        st.scope = scope;
+        const end = Math.min((bots || []).length, st.botIndex + BOTS_STEP);
+        while (bots && st.botIndex < end && !st.stop) {
+          const now = new Map(applyOffers(loaded(), st.offers).map((b) => [b.id, b]));
+          const state = wanted.map((t) => ({ ...t, badge: now.get(t.badge.id), ...tradeBalance(now.get(t.badge.id), t.sets) }));
+          const closed = sum(state.filter((t) => !t.need).map((t) => t.sets));
+          const open = state.filter((t) => t.need && t.spare);
+          if (!open.length || closed >= setsToClose()) break;
+
+          const bot = bots[st.botIndex];
+          st.botIndex += 1;
+          if (ignored.has(bot.id) || used.has(bot.id)) continue;
+          show(`Procurando trocas: bot ${st.botIndex} de ${bots.length}`);
+          const found = await runBatches(open, async (t) => {
+            const theirQty = await loadBotCards(bot, t.badge);
+            if (!theirQty) return [];
+            const swaps = planSwaps({ badge: t.badge, sets: t.sets, theirQty, anyCard: bot.any });
+            const side = async (index) => {
+              const card = details.get(t.badge.id).cards[index];
+              return { index, name: card.name, img: card.img, hash: await resolveHash(card, t.badge) };
+            };
+            const out = [];
+            for (const w of swaps)
+              out.push({ badgeId: t.badge.id, badgeName: t.badge.name, give: await side(w.give), get: await side(w.get) });
+            return out.filter((w) => w.give.hash && w.get.hash);
+          });
+          const swaps = found.filter(Boolean).flat();
+          if (swaps.length)
+            st.offers.push({ id: newToken(), botId: bot.id, botName: bot.name, token: bot.token, status: 'found', at: Date.now(), swaps });
+          await sleep(FETCH_DELAY_MS);
+        }
+        st.searched = !!bots;
+        // Fica só o que ajuda no plano atual.
+        const useful = new Set(plan().picks.map((p) => p.badge.id));
+        st.offers = st.offers
+          .map((o) => (o.status === 'sent' ? o : { ...o, swaps: o.swaps.filter((w) => useful.has(w.badgeId)) }))
+          .filter((o) => o.swaps.length);
+        st.botsLeft = bots ? bots.length - st.botIndex : 0;
+      } catch (e) {
+        st.error =
+          e instanceof BlockedError
+            ? 'A Steam limitou as consultas. As trocas já encontradas continuam na lista; espere alguns minutos para buscar mais.'
+            : 'A busca de trocas parou por um erro. Tente de novo.';
+      }
+      st.searching = false;
+      st.busy = '';
+      render();
+    }
+
+    function openOffer(id) {
+      const offer = st.offers.find((o) => o.id === id);
+      if (!offer) return;
+      const token = newToken();
+      GM_setValue('sbc_trade', {
+        token, at: Date.now(),
+        give: offer.swaps.map((w) => w.give.hash),
+        get: offer.swaps.map((w) => w.get.hash),
+      });
+      if (offer.status !== 'sent') {
+        offer.status = 'sent';
+        offer.at = Date.now();
+        offer.before = {};
+        offer.swaps.forEach((w) => {
+          offer.before[`${w.badgeId}|${w.get.index}`] = details.get(w.badgeId).cards[w.get.index].qty;
+        });
+      }
+      saveOffers();
+      window.open(buildTradeUrl(offer, token), '_blank');
+      render();
+    }
+
+    const thumb = (c, n = 1) =>
+      `<span class="sbc-thumb" title="${escapeHtml(c.name)}">${c.img ? `<img src="${escapeHtml(c.img)}" alt="${escapeHtml(c.name)}">` : ''}${n > 1 ? `<b>x${n}</b>` : ''}</span>`;
+    const thumbs = (cards) => {
+      const groups = new Map();
+      cards.forEach((c) => groups.set(c.hash, { c, n: (groups.get(c.hash)?.n || 0) + 1 }));
+      return `<div class="sbc-thumbs">${[...groups.values()].map(({ c, n }) => thumb(c, n)).join('')}</div>`;
+    };
+
+    function offersHtml() {
+      let html = '';
+      if (st.offers.length) {
+        html += '<h3>Trocas com bots</h3><table><tr><th>Bot</th><th>Jogo</th><th>Você dá</th><th>Você recebe</th><th></th></tr>';
+        st.offers.forEach((o) => {
+          const sent = o.status === 'sent';
+          const games = [...new Set(o.swaps.map((w) => w.badgeName))].join(', ');
+          html += `<tr><td><a href="https://steamcommunity.com/profiles/${escapeHtml(o.botId)}" target="_blank">${escapeHtml(o.botName)}</a></td>
+            <td>${escapeHtml(games)}</td><td>${thumbs(o.swaps.map((w) => w.give))}</td><td>${thumbs(o.swaps.map((w) => w.get))}</td>
+            <td class="sbc-num"><button data-offer="${o.id}">${sent ? 'Abrir de novo' : 'Abrir proposta'}</button>
+              <button class="sbc-link" data-drop="${o.id}">${sent ? 'não deu certo' : 'remover'}</button>
+              <button class="sbc-link" data-ignore="${o.id}">ignorar bot</button></td></tr>`;
+        });
+        html += '</table><p class="sbc-muted">As cartas destas trocas não entram na compra. O bot pode recusar: nesse caso, clique em "não deu certo" para a carta voltar à lista.</p>';
+      }
+      if (!st.calculated || setsToClose() <= 0) return html;
+      const possible = sum(targets().map((t) => t.need - t.left));
+      if (possible > 0 && (!st.searched || st.botsLeft > 0))
+        html += `<p>Suas repetidas podem virar até ${possible} ${possible === 1 ? 'carta que falta' : 'cartas que faltam'}. <button data-act="trades">${st.searched ? 'Buscar em mais bots' : 'Buscar trocas'}</button></p>`;
+      if (possible > 0) {
+        const mine = GM_getValue('sbc_my_bots') || [];
+        html += `<details ${st.showBots ? 'open' : ''}><summary>Meus bots (${mine.length})</summary>
+          <p class="sbc-muted">Cole links de troca, um por linha. Eles são consultados primeiro.</p>
+          <textarea rows="4" aria-label="Links de troca dos seus bots">${escapeHtml(mine.map((b) => buildTradeUrl({ botId: b.id, token: b.token }, '').replace('&sbc=', '')).join('\n'))}</textarea>
+          <button data-act="savebots">Salvar meus bots</button></details>`;
+      }
+      if (st.searched && !st.offers.length) html += '<p class="sbc-muted">Nenhuma troca encontrada nos bots consultados.</p>';
+      return html;
     }
 
     function resultHtml() {
@@ -1017,13 +1456,14 @@
       if (!st.calculated) return '';
       let html = `<p>${ready} Sets novos a completar: <b>${toBuy}</b>.</p>`;
       if (p.picks.length) {
+        const hasItems = p.picks.some((x) => x.items.length);
         html += `<table><tr><th>Jogo</th><th>Sets</th><th>Cartas a comprar</th><th class="sbc-num">${st.mode === 'now' ? 'Comprar agora' : 'Criar ordem'}</th><th></th></tr>`;
         p.picks.forEach(({ badge, sets, items, cost }) => {
           const id = escapeHtml(badge.id);
           const open = st.open.has(badge.id);
           html += `<tr><td><a href="${escapeHtml(badge.pageUrl)}" target="_blank">${escapeHtml(badge.name)}</a></td>
             <td>${sets}</td>
-            <td><div class="sbc-thumbs">${items.map((c) => `<span class="sbc-thumb" title="${escapeHtml(c.name)}">${c.img ? `<img src="${escapeHtml(c.img)}" alt="${escapeHtml(c.name)}">` : ''}${c.need > 1 ? `<b>x${c.need}</b>` : ''}</span>`).join('')} <button class="sbc-link" data-open="${id}">${open ? 'ocultar' : 'ver preços'}</button></div></td>
+            <td><div class="sbc-thumbs">${items.length ? `${items.map((c) => thumb(c, c.need)).join('')} <button class="sbc-link" data-open="${id}">${open ? 'ocultar' : 'ver preços'}</button>` : 'Nenhuma, fecha com as trocas'}</div></td>
             <td class="sbc-num">${money(cost)}</td>
             <td class="sbc-num"><button class="sbc-link" data-exclude="${id}">remover</button></td></tr>`;
           if (open)
@@ -1040,7 +1480,11 @@
         });
         html += `</table><div class="sbc-foot"><b>Total: ${money(p.total)}</b>`;
         if (profile.balance) html += `<span class="sbc-muted">Saldo: ${escapeHtml(profile.balance)}</span>`;
-        html += '<button class="sbc-main" data-act="buy">Abrir compra na Steam</button>';
+        const saved = st.offers.length ? plan([]) : null;
+        if (saved && saved.missingSets === p.missingSets && saved.total > p.total)
+          html += `<span>Economia com as trocas: ${money(saved.total - p.total)}</span>`;
+        if (hasItems)
+          html += `<button class="sbc-main" data-act="buy">${st.offers.length ? 'Comprar o restante na Steam' : 'Abrir compra na Steam'}</button>`;
         html += st.links
           .map((u, i) => `<a href="${escapeHtml(u)}" target="_blank">Parte ${i + 1} de ${st.links.length}</a>`)
           .join(' ');
@@ -1084,9 +1528,10 @@
           ${seg('sbc_ready', 'Para fechar o nível', [['1', st.useReady, 'Usar meus sets prontos'], ['0', !st.useReady, 'Completar sets novos']])}
           ${seg('sbc_mode', 'Como comprar', [['now', st.mode === 'now', 'Pelo menor preço'], ['order', st.mode === 'order', 'Criar ordem']])}
           <span class="sbc-busy sbc-muted">${escapeHtml(st.busy)}</span>
+          ${st.searching ? '<button data-act="stop">Parar busca</button>' : ''}
           <button class="sbc-calc" data-act="calc" ${off || (toBuy === 0 ? 'disabled' : '')}>Calcular preços</button>
         </div>
-        <div class="sbc-result">${st.error ? `<p class="sbc-warn">${escapeHtml(st.error)}</p>` : ''}${st.busy ? '' : resultHtml()}</div>`;
+        <div class="sbc-result">${st.error ? `<p class="sbc-warn">${escapeHtml(st.error)}</p>` : ''}${st.busy ? '' : resultHtml() + offersHtml()}</div>`;
       markRows(rows, details, (d) => {
         const cost = newSetCost(d, 1, { books: st.books, mode: st.mode, overrides: st.overrides });
         return cost ? money(cost) : null;
@@ -1132,8 +1577,25 @@
     root.addEventListener('click', (e) => {
       const t = e.target.closest('button');
       if (!t) return;
-      const { act, open, exclude } = t.dataset;
-      if (open) {
+      const { act, open, exclude, offer, drop, ignore } = t.dataset;
+      if (offer) openOffer(offer);
+      else if (drop || ignore) {
+        const gone = st.offers.find((o) => o.id === (drop || ignore));
+        if (ignore && gone)
+          GM_setValue('sbc_ignored_bots', [...new Set([...(GM_getValue('sbc_ignored_bots') || []), gone.botId])]);
+        st.offers = st.offers.filter((o) => o !== gone);
+        st.links = [];
+        saveOffers();
+        render();
+      } else if (act === 'savebots') {
+        GM_setValue('sbc_my_bots', parseTradeLinks(root.querySelector('textarea').value));
+        st.botIndex = 0;
+        st.searched = false;
+        st.showBots = true;
+        render();
+      } else if (act === 'trades') searchTrades();
+      else if (act === 'stop') st.stop = true;
+      else if (open) {
         st.open.has(open) ? st.open.delete(open) : st.open.add(open);
         render();
       } else if (exclude) {
@@ -1202,6 +1664,95 @@
     table.before(note);
   }
 
+  // ─── Página de proposta de troca ──────────────────────────────────────────
+  // Só coloca as cartas combinadas nos dois lados. Nunca envia a proposta.
+
+  async function fillTrade(w, pending, token, { now = Date.now(), step = 500, fetchJson, progress = {}, onProgress = () => {} }) {
+    if (!pending || !token || pending.token !== token || now - pending.at > PENDING_TTL_MS)
+      return { error: 'Esta proposta venceu. Volte ao painel de insígnias e abra de novo.' };
+
+    const sides = [
+      { user: w.UserYou, hashes: pending.give, label: 'suas cartas', slots: 'your_slots',
+        url: (start) => `${w.g_strInventoryLoadURL}753/6/?${new URLSearchParams({ trading: 1, ...(start && { start }) })}` },
+      { user: w.UserThem, hashes: pending.get, label: 'cartas do bot', slots: 'their_slots',
+        url: (start) => `${w.g_strTradePartnerInventoryLoadURL}?${new URLSearchParams({
+          sessionid: w.g_sessionID, partner: w.g_ulTradePartnerSteamID, appid: 753, contextid: 6, ...(start && { start }) })}` },
+    ];
+    for (const side of sides) {
+      try {
+        const found = await findItems(
+          async (start) => {
+            const data = await fetchJson(side.url(start));
+            if (!data || !data.success) throw new Error('inventário indisponível');
+            return data;
+          },
+          side.hashes,
+          { pause: step, state: (progress[side.slots] ??= {}), onPage: (page, attempt) =>
+            onProgress(`Procurando ${side.label}: parte ${page}${attempt > 1 ? `, tentativa ${attempt}` : ''}...`) }
+        );
+        Object.assign(side, found);
+      } catch {
+        return { error: `A Steam não respondeu ao carregar ${side.label}. Nada foi adicionado. Tente de novo para continuar de onde parou, ou escolha outro bot.`, retry: true };
+      }
+      if (side.missing.length)
+        return { error: `Nada foi adicionado. Indisponíveis para troca entre ${side.label}: ${side.missing.join(', ')}.` };
+    }
+
+    for (const side of sides) {
+      // Entrega à página só as cartas da troca, em vez do inventário inteiro.
+      const inventory = Object.fromEntries(side.items.map((i) => [i.id, i]));
+      const response = w.JSON.parse(JSON.stringify({ responseJSON: { success: true, rgInventory: inventory, rgCurrency: {} } }));
+      side.user.cLoadsInFlight += 1;
+      side.user.OnLoadInventoryComplete(response, 753, 6);
+      const loaded = side.user.rgContexts[753][6].inventory;
+      loaded.BuildInventoryDisplayElements();
+      for (const item of side.items) {
+        w.MoveItemToTrade(loaded.rgInventory[item.id].element);
+        await sleep(step / 5);
+      }
+    }
+    await sleep(step * 2);
+    const complete = sides.every(
+      (side) => w.document.querySelectorAll(`#${side.slots} .has_item`).length === side.hashes.length
+    );
+    if (!complete)
+      return { error: 'A proposta ficou incompleta. Não envie: recarregue a página para tentar de novo.' };
+    return { added: pending.give.length };
+  }
+
+  async function runTrade() {
+    const token = new URLSearchParams(location.search).get('sbc');
+    if (!token) return;
+    const note = document.createElement('div');
+    note.style.cssText =
+      'background:#16202d;border:1px solid #588a18;color:#c6d4df;padding:12px 16px;margin:12px auto;max-width:900px;font-size:13px';
+    note.textContent = 'Carregando os inventários e montando a proposta...';
+    const headline = document.querySelector('.trade_partner_headline');
+    if (headline) headline.after(note);
+    else document.body.prepend(note);
+    const progress = {};
+    const attempt = async () => {
+      note.style.borderColor = '#588a18';
+      const result = await fillTrade(unsafeWindow, GM_getValue('sbc_trade'), token, {
+        progress,
+        fetchJson: async (url) => JSON.parse(await request(url, undefined, 30000)),
+        onProgress: (text) => (note.textContent = text),
+      });
+      note.textContent =
+        result.error ||
+        `Proposta montada: ${result.added} por ${result.added}. Confira as cartas dos dois lados e envie se estiver tudo certo. Para carregar rápido, só as cartas desta troca aparecem nos inventários.`;
+      if (!result.error) return;
+      note.style.borderColor = '#f0b070';
+      if (!result.retry) return;
+      const again = document.createElement('button');
+      again.textContent = 'Continuar';
+      again.style.marginLeft = '12px';
+      again.addEventListener('click', attempt);
+      note.append(again);
+    };
+    await attempt();
+  }
+
   // ─── Início ───────────────────────────────────────────────────────────────
 
   async function loadAllRows() {
@@ -1224,6 +1775,7 @@
     if (!(await waitForElement('.badge_row'))) return;
     renderBadge(0, [], 'loading');
     const details = new Map();
+    const own = isOwnProfile();
     let rows = parseBadgeRows(document);
     let unverified = 0;
     try {
@@ -1236,7 +1788,7 @@
     const ready = rows.filter((r) => r.ready);
     try {
       await runBatches(ready, async (r) => {
-        const d = parseBadgePage(await fetchDoc(r.pageUrl), r.pageUrl, r.name);
+        const d = await loadBadge(r, own);
         if (d) details.set(d.id, d);
       });
     } catch {
@@ -1245,8 +1797,7 @@
     unverified += ready.filter((r) => !details.has(r.id)).length;
 
     const complete = [...details.values()].filter((d) => d.sets > 0);
-    if (isOwnProfile())
-      createPanel({ rows, details, onDetail: (d) => details.set(d.id, d) });
+    if (own) createPanel({ rows, details });
     renderBadge(complete.reduce((sum, d) => sum + d.sets, 0), complete, 'done', unverified);
   }
 
@@ -1255,7 +1806,10 @@
       xpForLevel, setsForLevel, readySets, maxNewSets, cardsForNewSets, toBook, buyNowPrice,
       orderPrice, unitPrice, newSetCost, planSets, parseMoney, formatLike, buildMultibuyUrls,
       isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, scriptJson,
+      tradeSets, tradeTargets, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sortBots, parseTradeLinks, withFavorites,
+      parseBadgeInfo, fillTrade,
     };
   } else if (location.pathname.startsWith('/market/multibuy')) runMultibuy();
+  else if (location.pathname.startsWith('/tradeoffer/new')) runTrade();
   else runCounter();
 })();

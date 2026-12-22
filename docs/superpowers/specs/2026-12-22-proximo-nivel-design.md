@@ -41,3 +41,11 @@ Mostrar quanto falta para o nível desejado e o jeito mais barato de chegar lá,
 
 ## Verificado
 - A compra múltipla aceita o preço já preenchido, e o total acompanha.
+
+## Trocas com bots (pedido posterior)
+- Trocar repetidas pelo que falta antes de comprar: 1 por 1, mesmo jogo, nunca com cartas dos sets prontos.
+- Se o bot não aceita qualquer carta, só é proposto o que não piora o set dele.
+- O usuário envia a proposta na página da Steam; o script nunca envia.
+- Do `steam_trade_sender.py` vieram a leitura em partes com espera crescente, a retomada, o cache por bot e a lista de bots do usuário.
+- Medição de 22/12/2026, 38 bots e 3 jogos: a consulta por jogo leva cerca de 0,5 s em qualquer tamanho de bot, e os maiores têm mais cartas do set. Por isso os pequenos ficam por último.
+- Ainda não verificado: montagem da proposta com cartas dos dois lados na página real.
