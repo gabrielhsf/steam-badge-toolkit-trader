@@ -743,6 +743,8 @@ test('compra liberada antes do fim abre o plano mostrado e encerra a busca', asy
   a.click('[data-act=reveal]');
   assert.match(a.text(), /Buscando os melhores preços/);
   const el = await a.until(() => a.d.querySelector('[data-act=buy]'));
+  assert.match(el.textContent, /^Comprar cartas: até R\$ /, 'deixa claro que o valor ainda pode cair');
+  assert.ok(el.querySelector('.sbc-spin'));
   const total = el.textContent.match(/R\$ ([\d,]+)/)[1];
   el.click();
   assert.equal(a.opened.length, 1);
@@ -794,6 +796,7 @@ test('botão único: ver preços vira comprar, e atualizar consulta a Steam de n
   await a.calc();
   assert.equal(labels().length, 1);
   assert.match(labels()[0], /^Comprar cartas: R\$ /);
+  assert.equal(a.d.querySelector('.sbc-spin'), null, 'valor final não gira');
   const total = labels()[0];
   const before = books(a).length;
   a.click('[data-act=refresh]');

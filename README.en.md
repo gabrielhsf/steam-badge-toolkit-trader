@@ -53,7 +53,7 @@ If that page doesn't open, click the Tampermonkey icon, choose **Create a new sc
    - **Make an offer**: places a buy order 0.01 above the highest current one. It is usually cheaper, but someone has to sell to you. You can change the amount under **see prices**.
 4. Click **See prices**. The same button then says **Buy cards**, with the amount. To check Steam again, click **refresh prices**, next to the total.
 
-When the page opens, the panel looks for next level prices in the background, without changing the screen. Click **See prices** whenever you want to see the amount and the cards. If the search is not over yet, it shows what it has found and keeps looking for cheaper options. You can change the level or switch tabs without waiting. To search only when you ask, turn the option off under the gear icon.
+When the page opens, the panel looks for next level prices in the background, without changing the screen. Click **See prices** whenever you want to see the amount and the cards. If the search is not over yet, it shows what it has found and keeps looking for cheaper options: the button shows a spinner and the amount reads "up to ...", because it may still drop. You can change the level or switch tabs without waiting. To search only when you ask, turn the option off under the gear icon.
 
 If your complete sets are enough, the panel tells you there is nothing to buy.
 

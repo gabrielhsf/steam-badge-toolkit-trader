@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.14.0
+// @version      5.15.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.14.0';
+  const VERSION = '5.15.0';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const UPDATE_TTL_MS = 60 * 60 * 1000;
   const LANG_KEY = 'sbc_lang';
@@ -1616,6 +1616,9 @@
     #sbc_panel .sbc-card td{color:#8f98a0;font-size:12px;border:0;padding:2px 6px}
     #sbc_panel .sbc-go{margin-left:auto}
     #sbc_panel .sbc-go .sbc-main{padding:8px 28px}
+    #sbc_panel .sbc-spin{display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-1px;border:2px solid rgba(234,247,196,.35);border-top-color:#eaf7c4;border-radius:50%;animation:sbc-spin .8s linear infinite}
+    @keyframes sbc-spin{to{transform:rotate(360deg)}}
+    @media (prefers-reduced-motion:reduce){#sbc_panel .sbc-spin{animation:none}}
     #sbc_panel .sbc-quick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:0 20px 16px}
     #sbc_panel .sbc-quick:empty{display:none}
     #sbc_panel .sbc-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin:12px 0}
@@ -2237,7 +2240,8 @@
       if (!p || !p.picks.length) return `<button class="sbc-calc" data-act="calc" ${st.busy || setsToClose() <= 0 ? 'disabled' : ''}>${see}</button>`;
       if (!p.picks.some((x) => x.items.length)) return '';
       const label = st.mode === 'order' ? L('Fazer ofertas', 'Make offers') : L('Comprar cartas', 'Buy cards');
-      return `<button class="sbc-main" data-act="buy" title="${L('Abre a página da Steam já preenchida. Você confere e confirma lá.', 'Opens the Steam page already filled in. You review and confirm there.')}" ${st.busy && !st.early ? 'disabled' : ''}>${label}: ${money(p.total)}</button>`;
+      const searching = !!(st.early && st.busy); // o valor ainda pode cair
+      return `<button class="sbc-main" data-act="buy" title="${searching ? L('A busca continua, e o valor ainda pode cair. ', 'The search goes on, and the amount may still drop. ') : ''}${L('Abre a página da Steam já preenchida. Você confere e confirma lá.', 'Opens the Steam page already filled in. You review and confirm there.')}" ${st.busy && !st.early ? 'disabled' : ''}>${searching ? '<span class="sbc-spin" aria-hidden="true"></span>' : ''}${label}: ${searching ? L('até ', 'up to ') : ''}${money(p.total)}</button>`;
     }
     function quickHtml() {
       if (st.hidden) return '';

@@ -51,7 +51,7 @@ Se a tela não abrir, clique no ícone do Tampermonkey, escolha **Criar um novo 
    - **Fazer oferta:** cria uma ordem de compra R$ 0,01 acima da maior atual. Costuma sair mais barato, mas depende de alguém vender. O valor pode ser mudado em "ver preços".
 4. Clique em **Ver preços**. O mesmo botão passa a dizer **Comprar cartas**, com o valor. Para consultar a Steam de novo, clique em **atualizar preços**, ao lado do total.
 
-Ao abrir a página, o painel busca os preços do próximo nível em segundo plano, sem mudar a tela. Clique em **Ver preços** quando quiser ver o valor e as cartas. Se a busca ainda não tiver acabado, ele mostra o que já achou e continua atrás de opções mais baratas. Você pode mudar o nível ou trocar de aba sem esperar. Para buscar só quando pedir, desligue a opção na engrenagem.
+Ao abrir a página, o painel busca os preços do próximo nível em segundo plano, sem mudar a tela. Clique em **Ver preços** quando quiser ver o valor e as cartas. Se a busca ainda não tiver acabado, ele mostra o que já achou e continua atrás de opções mais baratas: o botão fica com um indicador girando e o valor aparece como "até R$ ...", porque ainda pode cair. Você pode mudar o nível ou trocar de aba sem esperar. Para buscar só quando pedir, desligue a opção na engrenagem.
 
 Se os sets prontos já bastarem, o painel avisa que não é preciso comprar nada.
 
