@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Set Counter
 // @namespace    http://tampermonkey.net/
-// @version      4.1.1
+// @version      4.2.0
 // @description  Conta sets completos, calcula o próximo nível e prepara trocas e compras das cartas faltantes na página da Steam
 // @author       You
 // @match        https://steamcommunity.com/id/*/badges*
@@ -19,12 +19,13 @@
 (function () {
   'use strict';
 
-  const VERSION = '4.1.1';
+  const VERSION = '4.2.0';
   const XP_PER_SET = 100;
   const MAX_LEVEL = 5;
   const MAX_LEVEL_FOIL = 1;
   const FETCH_CONCURRENCY = 3;
   const FETCH_DELAY_MS = 300;
+  const ORDER_MARGIN = 5;
   const PRICE_TTL_MS = 10 * 60 * 1000;
   const PENDING_TTL_MS = 15 * 60 * 1000;
   const ANALYZE_STEP = 25;
@@ -333,6 +334,11 @@
       total: picks.reduce((sum, p) => sum + p.cost, 0),
       missingSets: remaining,
     };
+  }
+
+  // Hashes do plano que ainda têm só o preço estimado da busca.
+  function estimatedHashes(picks, books) {
+    return [...new Set(picks.flatMap((p) => p.items.map((c) => c.hash)).filter((h) => books[h]?.est))];
   }
 
   // ─── Valores ──────────────────────────────────────────────────────────────
@@ -683,7 +689,34 @@
     return null;
   }
 
+  // Preço estimado de todas as cartas de um jogo com uma consulta (10 cartas por página).
+  // Pode estar centavos atrasado: o que entra no plano é confirmado com loadBook.
+  const gameCache = new Map();
+  async function loadGamePrices(badge) {
+    const hit = gameCache.get(badge.id);
+    if (hit && Date.now() - hit.at < PRICE_TTL_MS) return hit.prices;
+    const prices = new Map();
+    for (let start = 0, total = 1; start < total && start < 60; ) {
+      const res = await marketQuery('actions', 'Search', {
+        appid: 753, strQuery: '', start,
+        filters: { Game: [`app_${badge.appid}`], item_class: ['item_class_2'], cardborder: [`cardborder_${badge.foil ? 1 : 0}`] },
+      });
+      const results = (res && res.results) || [];
+      if (!results.length) break;
+      results.forEach((x) => prices.set(x.strHash, parseMoney(x.strMinSellSubtotal || '')));
+      total = res.total_count || 0;
+      start += results.length;
+    }
+    gameCache.set(badge.id, { at: Date.now(), prices });
+    return prices;
+  }
+
   const priceCache = new Map();
+  const isFresh = (hash) => {
+    const hit = priceCache.get(hash);
+    return !!hit && !!hit.book && Date.now() - hit.at < PRICE_TTL_MS;
+  };
+
   async function loadBook(hash) {
     const hit = priceCache.get(hash);
     if (hit && Date.now() - hit.at < PRICE_TTL_MS) return hit.book;
@@ -1245,9 +1278,9 @@
 
     const needed = () => setsForLevel(profile.xp, st.target);
     const loaded = () => [...details.values()];
-    const plan = (offers = st.offers) =>
+    const plan = (offers = st.offers, extra = 0) =>
       planSets({
-        badges: applyOffers(loaded(), offers), books: st.books, needed: needed(), useReady: st.useReady,
+        badges: applyOffers(loaded(), offers), books: st.books, needed: needed() + extra, useReady: st.useReady,
         mode: st.mode, overrides: st.overrides, excluded: st.excluded,
       });
 
@@ -1277,21 +1310,59 @@
         st.offers = settleOffers(st.offers, details);
         saveOffers();
 
-        const cards = loaded()
-          .filter((b) => maxNewSets(b) > 0)
-          .flatMap((b) =>
-            cardsForNewSets(b, Math.min(maxNewSets(b), toBuy)).map((c) => ({
-              badge: b, card: b.cards.find((x) => x.name === c.name && x.img === c.img),
-            }))
-          );
-        await runBatches(cards, async ({ badge, card }) => {
+        const games = loaded().filter((b) => maxNewSets(b) > 0);
+        const loose = [];
+        await runBatches(games, async (badge) => {
+          const prices = await loadGamePrices(badge).catch((e) => {
+            if (e instanceof BlockedError) throw e;
+            return new Map();
+          });
+          cardsForNewSets(badge, Math.min(maxNewSets(badge), toBuy)).forEach((c) => {
+            const card = badge.cards.find((x) => x.name === c.name && x.img === c.img);
+            card.hash = card.hash || card.guesses.find((g) => prices.has(g)) || null;
+            const cents = prices.get(card.hash);
+            if (!cents) loose.push({ badge, card });
+            else if (!isFresh(card.hash)) st.books[card.hash] = { sell: [[cents, Infinity]], buy: [], est: true };
+          });
+        }, progress('Consultando jogos'));
+        // Cartas que a busca não trouxe: consulta uma por uma.
+        await runBatches(loose, async ({ badge, card }) => {
           const hash = await resolveHash(card, badge);
           const book = hash ? await loadBook(hash) : null;
           if (book) st.books[hash] = book;
           else st.noPrice.add(badge.name);
-        }, progress('Consultando preços'));
+        }, progress('Consultando cartas'));
         st.calculated = true;
       } catch (e) {
+        st.error =
+          e instanceof BlockedError
+            ? 'A Steam limitou as consultas. Espere alguns minutos e calcule de novo; o que já foi lido fica guardado.'
+            : 'Não foi possível consultar a Steam. Tente de novo.';
+      }
+      st.busy = '';
+      render();
+    }
+
+    // Na ordem, a estimativa vem da menor venda; confirmar alguns jogos a mais evita perder um mais barato.
+    const unconfirmed = () => {
+      const extra = st.mode === 'order' ? ORDER_MARGIN : 0;
+      const picks = [st.offers, []].flatMap((offers) => plan(offers, extra).picks);
+      return estimatedHashes(picks, st.books);
+    };
+
+    async function confirmPrices() {
+      st.busy = 'Confirmando preços...';
+      render();
+      try {
+        for (let left = unconfirmed(); left.length; left = unconfirmed())
+          await runBatches(left, async (hash) => {
+            st.books[hash] = await loadBook(hash).catch((e) => {
+              if (e instanceof BlockedError) throw e;
+              return null;
+            });
+          });
+      } catch (e) {
+        st.calculated = false;
         st.error =
           e instanceof BlockedError
             ? 'A Steam limitou as consultas. Espere alguns minutos e calcule de novo; o que já foi lido fica guardado.'
@@ -1520,6 +1591,8 @@
     }
 
     function render() {
+      // Qualquer mudança que traga ao plano um preço só estimado passa pela confirmação.
+      if (st.calculated && !st.busy && setsToClose() > 0 && unconfirmed().length) return void confirmPrices();
       const off = st.busy ? 'disabled' : '';
       const seg = (name, legend, options) => `<fieldset><legend>${legend}</legend><div class="sbc-seg">${options
         .map(([value, current, text]) => `<label><input type="radio" name="${name}" value="${value}" ${current ? 'checked' : ''} ${off}><span>${text}</span></label>`)
@@ -1547,7 +1620,8 @@
         <div class="sbc-result">${st.error ? `<p class="sbc-warn">${escapeHtml(st.error)}</p>` : ''}${st.busy ? '' : resultHtml() + offersHtml()}</div>`;
       markRows(rows, details, (d) => {
         const cost = newSetCost(d, 1, { books: st.books, mode: st.mode, overrides: st.overrides });
-        return cost ? money(cost) : null;
+        const est = cardsForNewSets(d, 1).some((c) => st.books[c.hash]?.est);
+        return cost ? `${est ? 'cerca de ' : ''}${money(cost)}` : null;
       });
     }
 
@@ -1819,7 +1893,7 @@
       xpForLevel, setsForLevel, readySets, maxNewSets, cardsForNewSets, toBook, buyNowPrice,
       orderPrice, unitPrice, newSetCost, planSets, parseMoney, formatLike, buildMultibuyUrls,
       isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, scriptJson,
-      tradeSets, tradeTargets, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, sortBots, parseTradeLinks, withFavorites,
+      tradeSets, tradeTargets, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, sortBots, parseTradeLinks, withFavorites,
       parseBadgeInfo, fillTrade,
     };
   } else if (location.pathname.startsWith('/market/multibuy')) runMultibuy();

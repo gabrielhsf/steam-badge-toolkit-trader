@@ -59,7 +59,7 @@ test('nome com </script> não quebra a página de exportação', () =>
   assert.ok(!s.scriptJson('</script>').includes('</')));
 
 // Roda o script inteiro numa página simulada, com a Steam falsa.
-async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {} } = {}) {
+async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null } = {}) {
   const html = `<div id="global_actions"><a class="user_avatar" href="https://steamcommunity.com/id/eu/"></a></div><a id="header_wallet_balance">R$ 1,03</a>
     <div class="profile_xp_block"><span class="friendPlayerLevelNum">76</span><span class="profile_xp_block_xp">XP ${xp}</span></div>
     <div class="profile_badges_header"></div>${row(10, 'Pronto', 2, 2)}${row(20, 'Barato', 1, 2)}${trade ? row(40, 'Repetidas', 1, 2) : ''}
@@ -84,6 +84,13 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
     if (url.pathname.startsWith('/profiles/76561198000000001/gamecards/40/')) return ok(page({ level: 0, cards: [['R', 9], ['S', 1]] }));
     if (url.pathname.startsWith('/profiles/')) return ok('<body class="private_profile"></body>');
     if (rateLimit) return { ok: false, status: 429, text: async () => '' };
+    if (url.searchParams.get('q') === 'Search') {
+      if (search === null) return { ok: false, status: 500, text: async () => '' };
+      const [q] = JSON.parse(url.searchParams.get('qp'));
+      const all = Object.entries(search).filter(([h]) => `app_${h.split('-')[0]}` === q.filters.Game[0]);
+      return ok(JSON.stringify({ data: { eResult: 1, start: q.start, total_count: all.length,
+        results: all.slice(q.start, q.start + 1).map(([strHash, c]) => ({ strHash, strMinSellSubtotal: `R$${(c / 100).toFixed(2)}` })) } }));
+    }
     const [, hash] = JSON.parse(url.searchParams.get('qp'));
     if (url.pathname.endsWith('/actions')) {
       // "10-A" é um fundo; a carta é "10-A (Trading Card)".
@@ -221,4 +228,26 @@ test('proposta na Steam: carrega só as cartas da troca e nunca envia', async ()
     assert.equal(w.moved, 0);
   }
   assert.match((await run(make(), () => inv([]), 'outro')).error, /venceu/);
+});
+
+test('preços: um jogo por consulta e confirmação só do que entra no plano', async () => {
+  const books = (a) => a.calls.filter((u) => u.includes('/orderbook')).map((u) => JSON.parse(new URL(u).searchParams.get('qp'))[1]);
+  const a = await app({ search: { '10-A (Trading Card)': 45, '10-B (Trading Card)': 45, '20-D': 20, '30-E': 95 } });
+  await a.calc();
+  await new Promise((r) => setTimeout(r, 50));
+  assert.match(a.text(), /Barato.*Total: R\$ 0,25/, 'vale o preço confirmado, não o estimado');
+  assert.deepEqual(books(a), ['20-D']);
+  assert.match([...a.d.querySelectorAll('.sbc-chip')].map((c) => c.textContent).join('|'), /cerca de R\$ 0,90/);
+  // Remover o jogo traz outro ao plano, que é confirmado antes de aparecer.
+  a.click('[data-exclude]');
+  await new Promise((r) => setTimeout(r, 80));
+  assert.ok(books(a).length > 1);
+  assert.match(a.text(), /Total: R\$ 0,(80|90)/);
+});
+
+test('preços: jogo que ficou mais caro na confirmação é trocado por outro', async () => {
+  const a = await app({ search: { '10-A (Trading Card)': 45, '10-B (Trading Card)': 45, '20-D': 95, '30-E': 5 } });
+  await a.calc();
+  await new Promise((r) => setTimeout(r, 80));
+  assert.match(a.text(), /Total: R\$ 0,80/);
 });

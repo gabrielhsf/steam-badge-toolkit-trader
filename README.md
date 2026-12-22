@@ -35,6 +35,7 @@ Em "Meus bots" você cola os seus links de troca, um por linha. Eles são consul
 - A lista pública de bots vem de `asf.justarchi.net`, consultada sem cookies.
 - Os sets mais baratos são escolhidos entre as insígnias analisadas: 25 por vez, começando pelas que faltam menos cartas.
 - O contrato da Steam proíbe scripts e automação. O script não compra sozinho, mas o risco para a conta não é zero.
+- Na lista de insígnias, "cerca de" indica preço estimado. O total e a compra usam sempre o preço confirmado.
 - Usa consultas internas do Mercado, que podem mudar sem aviso.
 
 ## Testar

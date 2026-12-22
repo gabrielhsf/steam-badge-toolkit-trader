@@ -1,6 +1,6 @@
 {
   "name": "steam-badge-set-counter",
-  "version": "4.1.1",
+  "version": "4.2.0",
   "private": true,
   "description": "Userscript que conta sets de insígnias da Steam e calcula o próximo nível",
   "scripts": { "test": "node --test tests/*.test.js" },
