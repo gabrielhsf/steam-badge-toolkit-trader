@@ -59,8 +59,8 @@ test('nome com </script> não quebra a página de exportação', () =>
   assert.ok(!s.scriptJson('</script>').includes('</')));
 
 // Roda o script inteiro numa página simulada, com a Steam falsa.
-async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {} } = {}) {
-  const html = `<div id="global_actions"><a class="user_avatar" href="https://steamcommunity.com/id/eu/"></a></div><a id="header_wallet_balance">R$ 1,03</a>
+async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {}, orders = [], inventory = [] } = {}) {
+  const html = `<script>g_steamID = "76561198000000009";</script><div id="global_actions"><a class="user_avatar" href="https://steamcommunity.com/id/eu/"></a></div><a id="header_wallet_balance">R$ 1,03</a>
     <div class="profile_xp_block"><span class="friendPlayerLevelNum">76</span><span class="profile_xp_block_xp">XP ${xp}</span></div>
     <div class="profile_badges_header"></div>${row(10, 'Pronto', 2, 2)}${row(20, 'Barato', 1, 2)}${trade ? row(40, 'Repetidas', 1, 2) : ''}${many}
     <div class="profile_paging"><span class="page_current">1</span><a class="pagelink">2</a></div>`;
@@ -82,11 +82,20 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
     if (url.pathname.includes('/gamecards/30/')) return ok(page({ level: 0, cards: [['E', 0]], links: ['30-E'] }));
     if (url.pathname.endsWith('/ajaxgetbadgeinfo/40')) return ok(JSON.stringify({ eresult: 1, badgedata: { level: 0, bMaxed: false,
       rgCards: [{ title: 'R', owned: 3, markethash: '40-R', imgurl: '' }, { title: 'S', owned: 0, markethash: '40-S', imgurl: '' }] } }));
+    if (url.pathname.endsWith('/ajaxgetbadgeinfo/50')) return ok(JSON.stringify({ eresult: 1, badgedata: { level: 5, bMaxed: true,
+      rgCards: [{ title: 'Z', owned: 2, markethash: '50-Z', imgurl: '' }, { title: 'W', owned: 0, markethash: '50-W', imgurl: '' }] } }));
+    if (url.pathname === '/inventory/76561198000000009/753/6') return inventory ? ok(JSON.stringify({ descriptions: inventory.map(([app, nome]) => ({ tags: [
+      { category: 'Game', internal_name: `app_${app}`, localized_tag_name: nome }, { category: 'item_class', internal_name: 'item_class_2' }, { category: 'cardborder', internal_name: 'cardborder_0' }] })) })) : { ok: false, status: 500, text: async () => '' };
     if (url.pathname.includes('/ajaxgetbadgeinfo/')) return ok('{"eresult":15}');
     if (url.pathname.startsWith('/profiles/76561198000000001/gamecards/40/')) return ok(page({ level: 0, cards: [['R', 9], ['S', 1]] }));
     if (url.searchParams.get('xml')) return ok(url.pathname.startsWith('/id/alguem/') ? '<profile><steamID64>76561198000000001</steamID64><steamID><![CDATA[Bom <b>]]></steamID></profile>' : '<response><error>x</error></response>');
     if (url.pathname.startsWith('/profiles/')) return ok('<body class="private_profile"></body>');
     if (rateLimit) return { ok: false, status: 429, text: async () => '' };
+    if (url.searchParams.get('q') === 'QueryMyBuyOrders') {
+      if (!orders) return { ok: false, status: 500, text: async () => '' };
+      const [start] = JSON.parse(url.searchParams.get('qp'));
+      return ok(JSON.stringify({ data: { eResult: 1, cTotal: orders.length, rgItems: orders.slice(start, start + 1).map(([hash_name, price]) => ({ order: { appid: 753, hash_name, price, quantity: '1', quantity_remaining: '1' } })) } }));
+    }
     if (url.searchParams.get('q') === 'Search') {
       if (search === null) return { ok: false, status: 500, text: async () => '' };
       const [q] = JSON.parse(url.searchParams.get('qp'));
@@ -452,8 +461,9 @@ test('relatório: texto e planilha tratam falha de leitura e nome que parece fó
   const report = s.reportItems(rows, new Map([['1', { name: 'Um', pageUrl: 'u1', sets: 0, cards }]]));
   assert.deepEqual([report.complete.length, report.partial.map((d) => [d.name, d.missing])], [0, [['Um', 1], ['Dois', 4]]]);
   const text = s.reportText(report, 'eu', 'hoje');
-  assert.match(text, /1\. Um: .*1.* \(=1\+1\)/);
-  assert.match(text, /2\. Dois: .*4/);
+  assert.match(text, /^Um: falta 1 carta  $/m);
+  assert.match(text, /^Um - =1\+1 \(1\)  $/m);
+  assert.match(text, /^Dois: faltam 4 cartas  $/m);
   const csv = s.reportCsv(report);
   assert.ok(csv.startsWith('\ufeff'));
   assert.match(csv, /"'=1\+1"/);
@@ -474,4 +484,64 @@ test('proposta concluída sai da lista ao abrir a página, sem precisar calcular
   assert.doesNotMatch(done.text(), /Violino/);
   assert.equal(done.store['sbc_offers:/id/eu/'].length, 0);
   assert.match((await open(swap(0, 1))).text(), /Violino/, 'a pendente continua');
+});
+
+test('resumo das repetidas: separa as sem uso, inclui a insígnia no máximo e copia a lista', async () => {
+  const a = await app({ trade: true, inventory: [[50, 'No máximo'], [40, 'Repetidas']], orders: [['20-D', 30], ['40-S', 12]], saved: { sbc_tab: 'trades' } });
+  let copied = '';
+  Object.defineProperty(a.w.navigator, 'clipboard', { value: { writeText: async (v) => { copied = v; } } });
+  a.click('[data-act=summary]');
+  await a.until(() => a.d.querySelector('.sbc-summary'));
+  assert.match(a.text(), /Ainda ajudam a subir insígnia: 2 cartas em 1 jogo .*Repetidas - R \(2\) 0 de 5 falta 1 carta para o próximo set, já com ordem aberta/);
+  assert.match(a.text(), /Sem uso nas suas insígnias: 2 cartas em 1 jogo .*No máximo - Z \(2\) 5 de 5 insígnia no nível máximo/);
+  assert.equal(a.d.querySelector('[data-act=summary]'), null);
+  assert.equal(a.req.length, 0, 'não consulta bots');
+  assert.equal(a.calls.filter((u) => u.includes('/ajaxgetbadgeinfo/40')).length, 1, 'não lê de novo o que já está na lista');
+  a.click('[data-copy=unused]');
+  await a.until(() => /Lista copiada/.test(a.text()));
+  assert.equal(copied, 'No máximo - Z (2)');
+});
+
+test('resumo das repetidas: avisa quando o inventário não carrega e deixa tentar de novo', async () => {
+  const a = await app({ trade: true, inventory: null, saved: { sbc_tab: 'trades' } });
+  a.click('[data-act=summary]');
+  await a.until(() => a.d.querySelector('.sbc-summary'));
+  assert.match(a.text(), /A leitura não terminou/);
+  assert.match(a.text(), /Repetidas - R \(2\)/);
+  assert.ok(a.d.querySelector('[data-act=summary]'));
+});
+
+test('ordem aberta: sai da compra, dá para comprar mesmo assim e voltar atrás', async () => {
+  const a = await app({ orders: [['99-X', 5], ['20-D', 23]] }); // duas páginas
+  await a.calc();
+  assert.match(a.text(), /Nenhuma, depende da ordem aberta.*Com ordem aberta: D x1 \(R\$ 0,23\)/);
+  assert.match(a.text(), /Total: R\$ 0,00Em ordens abertas: R\$ 0,23/);
+  assert.match(a.d.querySelectorAll('.sbc-chip')[1].textContent, /Falta 1 carta \(1 com ordem aberta\)/);
+  assert.equal(a.d.querySelector('[data-act=buy]'), null);
+  a.click('[data-anyway="20"]');
+  assert.match(a.text(), /Total: R\$ 0,25/);
+  assert.match(a.text(), /Você já tem ordem aberta para D\. Cancele-a/);
+  a.click('[data-act=wait]');
+  assert.match(a.text(), /Total: R\$ 0,00/);
+});
+
+test('ordens que não carregam: o cálculo segue e o painel avisa', async () => {
+  const a = await app({ orders: null });
+  await a.calc();
+  assert.match(a.text(), /Não foi possível ler as suas ordens de compra abertas/);
+  assert.match(a.text(), /Total: R\$ 0,25/);
+});
+
+test('troca por carta com ordem aberta lembra de cancelar a ordem', async () => {
+  const a = await app({ trade: true, orders: [['40-S', 12]], saved: { sbc_tab: 'trades' } });
+  a.click('[data-act=trades]');
+  await a.until(() => a.d.querySelector('[data-offer]'));
+  assert.match(a.text(), /Você tem ordem aberta para S\. Se a troca der certo, cancele a ordem/);
+});
+
+test('relatório inclui as cartas sem uso da insígnia no máximo', () => {
+  const b = { id: '5', name: 'Máx', pageUrl: 'u', level: 5, foil: false, event: false, sets: 0, cards: [{ name: 'Z', qty: 2, neededForNext: 0, surplus: 2 }] };
+  const report = s.reportItems([], new Map(), new Map([['5', b]]));
+  assert.match(s.reportText(report, 'eu', 'hoje'), /Cartas sem uso nas suas insígnias \(2\)\n\nMáx - Z \(2\)  \n/);
+  assert.match(s.reportCsv(report), /"Máx";"nível máximo";"0";"Z";"2";"0";"2";"2";"u"/);
 });

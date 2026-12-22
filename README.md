@@ -52,6 +52,8 @@ Se a tela não abrir, clique no ícone do Tampermonkey, escolha **Criar um novo 
 
 Se os sets prontos já bastarem, o painel avisa que não é preciso comprar nada.
 
+**Ordens abertas:** se você já tem uma ordem de compra para uma carta, ela sai da compra e aparece à parte, porque o set só fecha quando a ordem for atendida. Para não esperar, clique em **comprar mesmo assim** e cancele a ordem no Mercado antes de comprar. O script não cria nem cancela ordens.
+
 ### Trocar repetidas
 
 ![Aba Trocar repetidas, com trocas encontradas em bots de exemplo](docs/prints/trocas-pt.png)
@@ -66,6 +68,17 @@ Se você só quer trocar, abra a aba **Trocar repetidas**: ela não pede nível 
 6. Se o bot recusar, clique em **não deu certo** no painel para a carta voltar à lista.
 
 Para trocar e subir de nível, calcule os preços na aba **Próximo nível** e clique em **Buscar trocas**. As cartas trocadas saem da compra.
+
+#### Ver as suas repetidas
+
+![Resumo das repetidas, com jogos de exemplo](docs/prints/repetidas-pt.png)
+
+Clique em **Ver minhas repetidas** para separar as cartas em dois grupos, sem consultar nenhum bot:
+
+- **Ainda ajudam a subir insígnia:** podem ser trocadas por cartas que faltam no mesmo jogo.
+- **Sem uso nas suas insígnias:** são de insígnias no nível máximo ou passam do que a insígnia ainda usa. A busca de trocas não usa essas cartas.
+
+**Copiar lista** copia no formato `Jogo - Carta (qtde)`, uma carta por linha, pronto para publicar em um grupo. A lista pode incluir cartas que a Steam ainda não deixa trocar.
 
 As cartas dos seus sets prontos nunca são oferecidas, e insígnias no nível máximo ficam de fora.
 
@@ -93,6 +106,7 @@ Clique em **Exportar relatório**, no alto do painel. O relatório abre em outra
 
 - **Sets completos:** quantos você tem de cada jogo e as cartas que sobram.
 - **Insígnias parciais:** quais cartas faltam em cada uma. As que você ainda não tem nenhuma carta ficam de fora.
+- **Listas de cartas:** as que faltam, as repetidas que ainda ajudam e as sem uso, no formato `Jogo - Carta (qtde)`, com um botão para copiar cada uma.
 
 Dá para baixar em planilha (.csv), texto (.txt) ou .md, ou copiar como texto. Na primeira vez, o script lê as cartas de cada insígnia, e o botão mostra o andamento. Se o navegador não abrir a aba, clique em **Abrir relatório**.
 

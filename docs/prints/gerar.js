@@ -16,7 +16,8 @@ function fake(lang, shot, version) {
   const colors = ['#3b82a0', '#7a5ea8', '#a8683b', '#4f8a5b', '#a04a5e', '#8a7f3b'];
   const img = (g, i) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 40"><rect width="34" height="40" fill="${colors[(g + i) % 6]}"/><circle cx="17" cy="16" r="8" fill="#fff" opacity=".25"/><text x="17" y="21" font-family="Arial" font-size="13" fill="#fff" text-anchor="middle">${i + 1}</text></svg>`)}`;
   // id: [cópias de cada carta, preço em centavos]
-  const games = { 101: [[1, 1, 1, 1, 1], 30], 102: [[3, 1, 0, 1, 2], 18], 103: [[1, 1, 1, 0, 1, 2], 22], 104: [[0, 4, 1, 1, 0], 35], 105: [[2, 0, 1, 1, 1, 1], 41] };
+  const games = { 101: [[1, 1, 1, 1, 1], 30], 102: [[3, 1, 0, 1, 2], 18], 103: [[1, 1, 1, 0, 1, 2], 22], 104: [[0, 4, 1, 1, 0], 35], 105: [[2, 0, 1, 1, 1, 1], 41], 106: [[2, 1, 0, 3, 1], 25, 5], 107: [[0, 1, 2, 0, 0, 1], 25, 5] };
+  const open = Object.entries(games).filter(([, g]) => !g[2]);
   const letter = (id) => String.fromCharCode(id - 36);
   const name = (id) => `${pt ? 'Jogo' : 'Game'} ${letter(id)}`;
   const card = (i) => `${pt ? 'Carta' : 'Card'} ${i + 1}`;
@@ -31,11 +32,14 @@ function fake(lang, shot, version) {
     const url = new URL(u);
     const ok = (v) => ({ ok: true, status: 200, text: async () => (typeof v === 'string' ? v : JSON.stringify(v)) });
     const own = url.pathname.match(/ajaxgetbadgeinfo\/(\d+)/);
-    if (own) return ok({ eresult: 1, badgedata: { level: 0, bMaxed: false, rgCards: games[own[1]][0].map((owned, i) => (
+    if (own) return ok({ eresult: 1, badgedata: { level: games[own[1]][2] || 0, bMaxed: !!games[own[1]][2], rgCards: games[own[1]][0].map((owned, i) => (
       { title: card(i), owned, markethash: hash(own[1], i), imgurl: img(+own[1], i) })) } });
     const bot = url.pathname.match(/profiles\/(\d+)\/gamecards\/(\d+)/);
     if (bot) return ok((bots[bot[1]][bot[2]] || games[bot[2]][0].map(() => 0)).map((q, i) =>
       `<div class="badge_card_set_card ${q ? 'owned' : 'unowned'}"><img class="gamecard" src=""><div class="badge_card_set_text badge_card_set_title">${q ? `<div class="badge_card_set_text_qty">(${q})</div>` : ''} ${card(i)}</div></div>`).join(''));
+    if (url.pathname.startsWith('/inventory/')) return ok({ descriptions: Object.keys(games).map((id) => ({ tags: [
+      { category: 'Game', internal_name: `app_${id}`, localized_tag_name: name(id) }, { category: 'item_class', internal_name: 'item_class_2' }, { category: 'cardborder', internal_name: 'cardborder_0' }] })) });
+    if (url.searchParams.get('q') === 'QueryMyBuyOrders') return ok({ data: { eResult: 1, cTotal: 1, rgItems: [{ order: { appid: 753, hash_name: hash(102, 2), price: 15, quantity: '1', quantity_remaining: '1' } }] } });
     const price = (id, i) => games[id][1] + ((i * 7) % 5);
     const [first, second] = JSON.parse(url.searchParams.get('qp'));
     if (url.searchParams.get('q') === 'Search') {
@@ -47,9 +51,10 @@ function fake(lang, shot, version) {
     const cents = price(id, Number(label.split(' ')[1]) - 1);
     return ok({ data: { success: true, data: { rgCompactSellOrders: [cents, 50], rgCompactBuyOrders: [cents - 3, 5], eCurrency: 7 } } });
   };
-  const rows = Object.entries(games).map(([id, [cards]]) => `<div class="badge_row" hidden><a class="badge_row_overlay" href="https://steamcommunity.com/id/exemplo/gamecards/${id}/"></a><div class="badge_title">${name(id)}</div>${cards.map((q) => `<div class="badge_progress_card ${q ? 'owned' : ''}"></div>`).join('')}</div>`);
+  const rows = open.map(([id, [cards]]) => `<div class="badge_row" hidden><a class="badge_row_overlay" href="https://steamcommunity.com/id/exemplo/gamecards/${id}/"></a><div class="badge_title">${name(id)}</div>${cards.map((q) => `<div class="badge_progress_card ${q ? 'owned' : ''}"></div>`).join('')}</div>`);
   document.body.innerHTML = `<div id="global_actions" hidden><a class="user_avatar" href="https://steamcommunity.com/id/exemplo/"></a></div><a id="header_wallet_balance" hidden>${pt ? 'R$ 25,00' : '$25.00'}</a>
     <div class="profile_xp_block"><div hidden><span class="friendPlayerLevelNum">24</span><span class="profile_xp_block_xp">XP 4,210</span></div></div>${rows.join('')}`;
+  document.body.append(Object.assign(document.createElement('script'), { textContent: 'g_steamID = "76561197960265728";' }));
   const wait = async (fn) => { while (!fn()) await new Promise((r) => setTimeout(r, 50)); };
   const $ = (q) => document.querySelector(q);
   window.addEventListener('load', async () => {
@@ -57,7 +62,7 @@ function fake(lang, shot, version) {
     await new Promise((r) => setTimeout(r, 300));
     if (shot === 'config') $('[data-act=settings]').click();
     else {
-      $(shot === 'nivel' ? '[data-act=calc]' : '[data-act=trades]').click();
+      $({ nivel: '[data-act=calc]', trocas: '[data-act=trades]', repetidas: '[data-act=summary]' }[shot]).click();
       await wait(() => !$('[data-tab=level]').disabled && $('#sbc_panel table'));
     }
     const box = shot === 'config' ? $('#sbc_panel dialog') : document.documentElement;
@@ -67,7 +72,7 @@ function fake(lang, shot, version) {
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prints-'));
 for (const lang of ['pt', 'en'])
-  for (const shot of ['nivel', 'trocas', 'config']) {
+  for (const shot of ['nivel', 'trocas', 'repetidas', 'config']) {
     const page = path.join(dir, `${lang}-${shot}.html`);
     const safe = SCRIPT.replace(/<\/script/g, '<\\/script').replace(/<!--/g, '<\\!--');
     fs.writeFileSync(page, `<!DOCTYPE html><html lang="${lang}"><meta charset="utf-8"><style>html{background:#1b2838}body{margin:0;padding:1px 16px;font-family:Arial,sans-serif}</style><body></body>

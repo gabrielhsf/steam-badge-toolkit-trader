@@ -54,6 +54,8 @@ If that page doesn't open, click the Tampermonkey icon, choose **Create a new sc
 
 If your complete sets are enough, the panel tells you there is nothing to buy.
 
+**Open orders:** if you already have a buy order for a card, it is left out of the purchase and shown separately, because the set is only complete once the order is filled. If you don't want to wait, click **buy anyway** and cancel the order on the Market before buying. The script never creates or cancels orders.
+
 ### Trade duplicates
 
 ![Trade duplicates tab, with trades found on sample bots](docs/prints/trocas-en.png)
@@ -68,6 +70,17 @@ If you only want to trade, open the **Trade duplicates** tab. It doesn't ask for
 6. If the bot declines, click **it didn't work** in the panel to put the card back on the list.
 
 To trade and level up, calculate prices on the **Next level** tab and click **Find trades**. Traded cards are left out of the purchase.
+
+#### See your duplicates
+
+![Duplicates summary, with sample games](docs/prints/repetidas-en.png)
+
+Click **See my duplicates** to split your cards into two groups, without checking any bot:
+
+- **Still useful to level a badge:** they can be traded for cards you are missing in the same game.
+- **No longer useful for your badges:** they belong to badges at the highest level, or are more than the badge can still use. The trade search does not use them.
+
+**Copy list** copies them as `Game - Card (quantity)`, one card per line, ready to post in a group. The list may include cards that Steam does not let you trade yet.
 
 Cards from your complete sets are never offered, and badges at the maximum level are left out.
 
@@ -95,6 +108,7 @@ Click **Export report** at the top of the panel. The report opens in a new tab a
 
 - **Complete sets:** how many you have for each game and which cards are spare.
 - **Partial badges:** which cards are missing from each one. Badges with no cards at all are left out.
+- **Card lists:** missing cards, duplicates still useful and cards no longer useful, as `Game - Card (quantity)`, each with a copy button.
 
 You can download it as a spreadsheet (.csv), text (.txt) or .md, or copy it as text. The first time, the script reads the cards of each badge, and the button shows the progress. If the browser does not open the tab, click **Open report**.
 
