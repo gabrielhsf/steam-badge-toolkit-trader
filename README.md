@@ -141,6 +141,8 @@ Dá para baixar em planilha (.csv), texto (.txt) ou .md, ou copiar como texto. N
 | O painel não aparece | Confira a permissão do passo 1, veja se o script está ligado no Tampermonkey e recarregue a página |
 | Aparecem dois painéis parecidos | Desative a versão antiga, chamada Steam Badge Set Counter |
 | "A Steam limitou as consultas" | Espere alguns minutos e tente de novo. O que já foi lido fica guardado enquanto a página estiver aberta |
+| "A sua sessão na Steam expirou" | Entre de novo na Steam e recarregue a página de insígnias |
+| "Não foi possível ler" uma insígnia sua | Ela ficou fora do cálculo, e o total pode mudar. Clique em **Tentar de novo** |
 | Nenhuma troca encontrada | Clique em "Buscar mais trocas" (ou "Buscar em mais bots", na aba do nível) ou compre as cartas |
 | A proposta parou no meio | Clique em "Continuar" para retomar de onde parou, ou escolha outro bot |
 | Uma carta aparece sem preço na venda | Não há anúncio dela no momento ou, na venda rápida, faltam ordens de compra. Digite um preço ou escolha a outra opção |

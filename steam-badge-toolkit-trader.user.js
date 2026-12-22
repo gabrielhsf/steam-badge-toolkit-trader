@@ -393,7 +393,7 @@
         try {
           data = await fetchPage(state.start);
         } catch (e) {
-          if (attempt >= retries) throw e;
+          if (attempt >= retries || e instanceof SessionError) throw e;
           // Limite de consultas pede espera maior (15 s, 30 s, 60 s) que uma falha comum.
           await sleep(pause * (e instanceof BlockedError ? 30 : 6) * 2 ** (attempt - 1));
         }
@@ -823,6 +823,11 @@
   // ─── Rede ─────────────────────────────────────────────────────────────────
 
   class BlockedError extends Error {}
+  // Sessão expirada também para tudo: as próximas consultas falhariam do mesmo jeito.
+  class SessionError extends BlockedError {}
+  const sessionText = () => L('A sua sessão na Steam expirou. Entre de novo na Steam e recarregue esta página.', 'Your Steam session expired. Sign in to Steam again and reload this page.');
+  let signedIn = null;
+  const wasSignedIn = () => (signedIn ??= [...document.scripts].some((el) => /g_steamID\s*=\s*"\d+"/.test(el.textContent)));
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   async function request(url, headers, timeout = 15000) {
@@ -835,7 +840,10 @@
         throw new BlockedError('A Steam limitou as consultas.');
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.text();
+      const text = await res.text();
+      // Sem sessão, a Steam manda para a tela de entrada ou mostra a página como visitante.
+      if (/\/login\//.test(res.url || '') || (wasSignedIn() && /g_steamID\s*=\s*false/.test(text))) throw new SessionError('Sessão expirada.');
+      return text;
     } finally {
       clearTimeout(timer);
     }
@@ -1698,7 +1706,7 @@
     .map(([value, current, text, hint]) => `<label${hint ? ` title="${escapeHtml(hint)}"` : ''}><input type="radio" name="${name}" value="${value}" ${current ? 'checked' : ''} ${off}><span>${text}</span></label>`)
     .join('')}</div></fieldset>`;
 
-  function createPanel({ rows, details, extras, maxed = [] }) {
+  function createPanel({ rows, details, extras, maxed = [], failedPages = 0 }) {
     const profile = readProfile();
     const anchor = document.querySelector('.profile_xp_block');
     if (!anchor || profile.xp === null || profile.level === null) return;
@@ -2036,12 +2044,31 @@
       st.limit = 0;
     }
 
+    const unreadReady = () => rows.filter((r) => r.ready && !details.has(r.id));
+    // Insígnias da pessoa que já deveriam ter sido lidas e ficaram fora do cálculo.
+    const notRead = () => [...unreadReady(), ...incomplete.slice(0, st.limit).filter((r) => !r.other && !details.has(r.id))];
+    const readRow = async (r) => {
+      const d = await loadBadge(r, true);
+      if (d) details.set(d.id, d);
+    };
+
     async function calculate(resumed = false) {
+      // Os sets prontos mudam a conta: tenta de novo os que não carregaram ao abrir a página.
+      if (!resumed && unreadReady().length) {
+        st.busy = L('Buscando os melhores preços...', 'Looking for the best prices...');
+        render();
+        // Se falhar de novo, a leitura abaixo mostra o motivo ou o painel avisa quais faltaram.
+        await runBatches(unreadReady(), async (r) => {
+          if (!st.interrupted) await readRow(r);
+        }).catch(() => {});
+        st.busy = '';
+        if (st.interrupted) return render();
+      }
       const readyTotal = loaded().reduce((sum, b) => sum + readySets(b), 0);
       const toBuy = needed() - (st.useReady ? Math.min(readyTotal, needed()) : 0);
       st.error = '';
       st.links = [];
-      st.noPrice.clear();
+      if (!resumed) st.noPrice.clear();
       if (toBuy <= 0) {
         st.calculated = true;
         return render();
@@ -2109,8 +2136,14 @@
           // Cartas que a busca não trouxe: consulta uma por uma.
           await runBatches(loose, async ({ badge, card }) => {
             if (st.stop) return;
-            const hash = await resolveHash(card, badge);
-            const book = hash ? await loadBook(hash) : null;
+            const read = async () => {
+              const hash = await resolveHash(card, badge);
+              return { hash, book: hash ? await loadBook(hash) : null };
+            };
+            const { hash, book } = await read().catch((e) => {
+              if (e instanceof BlockedError) throw e;
+              return {};
+            });
             if (book) st.books[hash] = book;
             else st.noPrice.add(badge.name);
           });
@@ -2134,7 +2167,7 @@
         // Sem isso, o painel seguiria consultando a Steam para confirmar preços.
         st.calculated = false;
         st.error =
-          e instanceof BlockedError
+          e instanceof SessionError ? sessionText() : e instanceof BlockedError
             ? L('A Steam limitou as consultas. Espere alguns minutos e calcule de novo; o que já foi lido fica guardado.', 'Steam limited the requests. Wait a few minutes and calculate again; what was already read is kept.')
             : L('Não foi possível consultar a Steam. Tente de novo.', 'Could not reach Steam. Try again.');
         // Ninguém pediu esta busca: em vez do erro, volta o botão de calcular.
@@ -2170,6 +2203,7 @@
               if (e instanceof BlockedError) throw e;
               return null;
             });
+            if (!st.books[hash]) loaded().filter((b) => b.cards.some((c) => c.hash === hash)).forEach((b) => st.noPrice.add(b.name));
           }, (done) => {
             showBusy(`${label}: ${before + done}`);
           });
@@ -2181,7 +2215,7 @@
       } catch (e) {
         st.calculated = false;
         st.error =
-          e instanceof BlockedError
+          e instanceof SessionError ? sessionText() : e instanceof BlockedError
             ? L('A Steam limitou as consultas. Espere alguns minutos e calcule de novo; o que já foi lido fica guardado.', 'Steam limited the requests. Wait a few minutes and calculate again; what was already read is kept.')
             : L('Não foi possível consultar a Steam. Tente de novo.', 'Could not reach Steam. Try again.');
         if (st.hidden) st.error = '';
@@ -2243,7 +2277,7 @@
       const group = nextGroup(soloTargets(), st.tried, total);
       return group.games.length ? group : nextGroup(soloTargets(sentOffers()).filter((t) => optionsOf('trades', t.badge.id) < MAX_OPTIONS), st.tried, total);
     };
-    const unread = () => incomplete.filter((r) => r.owned > 0 && !details.has(r.id));
+    const unread = () => started.filter((r) => r.owned > 0 && !details.has(r.id));
 
     const showBusy = (text) => {
       st.busy = text;
@@ -2251,8 +2285,9 @@
       if (el && !st.hidden) el.textContent = text;
     };
     async function readUnread() {
-      if (!unread().length) return;
-      await runBatches(unread(), async (r) => {
+      const missing = [...unreadReady(), ...unread()];
+      if (!missing.length) return;
+      await runBatches(missing, async (r) => {
         if (st.stop) return;
         const d = await loadBadge(r, true);
         if (d) details.set(d.id, d);
@@ -2282,7 +2317,7 @@
         }
       } catch (e) {
         st.extrasError = true;
-        st.error = e instanceof BlockedError
+        st.error = e instanceof SessionError ? sessionText() : e instanceof BlockedError
           ? L('A Steam limitou as consultas. Espere alguns minutos e tente de novo; o que já foi lido fica guardado.', 'Steam limited the requests. Wait a few minutes and try again; what was already read is kept.')
           : L('Não foi possível consultar a Steam. Tente de novo.', 'Could not reach Steam. Try again.');
       }
@@ -2336,7 +2371,7 @@
           if (!st.stop) st.sell.books[c.hash] = await loadBook(c.hash);
         }, (done, total) => showBusy(`${L('Consultando preços', 'Checking prices')}: ${done} ${L('de', 'of')} ${total}`));
       } catch (e) {
-        st.error = e instanceof BlockedError
+        st.error = e instanceof SessionError ? sessionText() : e instanceof BlockedError
           ? L('A Steam limitou as consultas. Espere alguns minutos e tente de novo; o que já foi lido fica guardado.', 'Steam limited the requests. Wait a few minutes and try again; what was already read is kept.')
           : L('Não foi possível consultar a Steam. Tente de novo.', 'Could not reach Steam. Try again.');
       }
@@ -2427,7 +2462,7 @@
       try {
         if (solo) await readUnread();
       } catch (e) {
-        st.error = e instanceof BlockedError
+        st.error = e instanceof SessionError ? sessionText() : e instanceof BlockedError
           ? L('A Steam limitou as consultas. Espere alguns minutos e busque de novo; o que já foi lido fica guardado.', 'Steam limited the requests. Wait a few minutes and search again; what was already read is kept.')
           : L('Não foi possível consultar a Steam. Tente de novo.', 'Could not reach Steam. Try again.');
       }
@@ -2528,7 +2563,7 @@
         }
       } catch (e) {
         st.error =
-          e instanceof BlockedError
+          e instanceof SessionError ? sessionText() : e instanceof BlockedError
             ? L('A Steam limitou as consultas. As trocas já encontradas continuam na lista; espere alguns minutos para buscar mais.', 'Steam limited the requests. The trades already found stay on the list; wait a few minutes to search again.')
             : L('A busca de trocas parou por um erro. Tente de novo.', 'The trade search stopped because of an error. Try again.');
       }
@@ -2615,7 +2650,7 @@
     }
 
     function soloHtml() {
-      const read = !unread().length;
+      const read = !unread().length && !unreadReady().length;
       const left = soloTargets();
       const more = soloGroup(st.botsTotal).games.length;
       const base = soloTargets(sentOffers());
@@ -2627,6 +2662,10 @@
         `Troca as suas repetidas por cartas que faltam no mesmo jogo. Os sets completos ficam guardados. Cada busca consulta até ${MAX_TRADE_GAMES} jogos em ${botStep()} bots, começando pelos mais perto de fechar um set.`,
         `Swaps your duplicates for cards you are missing in the same game. Complete sets are kept. Each search checks up to ${MAX_TRADE_GAMES} games on ${botStep()} bots, starting with those closest to a full set.`
       );
+      const pending = st.busy || !(st.soloSearched || st.summary) ? 0 : unread().length + unreadReady().length;
+      const missed = pending || (failedPages && !st.busy) ? `<p class="sbc-warn">${pending
+        ? L(`Insígnias que não foram lidas e ficaram de fora: ${pending}. Busque de novo para tentar outra vez.`, `Badges that were not read and were left out: ${pending}. Search again to retry.`)
+        : L('Parte da sua lista de insígnias não carregou e ficou de fora. Recarregue a página.', 'Part of your badge list did not load and was left out. Reload the page.')}</p>` : '';
       let note = '';
       if (!st.busy && seen) {
         if (!base.length) note = L('Nenhuma repetida sua ajuda a completar outro set.', 'None of your duplicates help complete another set.');
@@ -2643,7 +2682,7 @@
           ${st.searching ? `<button data-act="stop">${L('Parar', 'Stop')}</button>` : ''}
           ${st.summary && !st.extrasError ? '' : `<button class="sbc-side" data-act="summary" ${off}>${L('Ver minhas repetidas', 'See my duplicates')}</button>`}
           <button class="sbc-calc" data-act="trades" ${off || (read && !more ? 'disabled' : '')}>${st.soloSearched && more ? L('Buscar mais trocas', 'Find more trades') : L('Buscar nos bots do ASF STM', 'Scan ASF STM bots')}</button></div>
-        <div class="sbc-result">${st.error ? `<p class="sbc-warn">${escapeHtml(st.error)}</p>` : ''}${ordersNote()}${note ? `<p>${note}</p>` : ''}${st.busy && !st.searching ? '' : offersHtml()}${st.busy ? '' : summaryHtml()}</div>`;
+        <div class="sbc-result">${st.error ? `<p class="sbc-warn">${escapeHtml(st.error)}</p>` : ''}${ordersNote()}${missed}${note ? `<p>${note}</p>` : ''}${st.busy && !st.searching ? '' : offersHtml()}${st.busy ? '' : summaryHtml()}</div>`;
     }
 
     function resultHtml() {
@@ -2705,17 +2744,27 @@
       const seen = incomplete.slice(0, st.limit);
       const read = seen.filter((r) => !r.other).length;
       const rest = started.length - read;
-      const compared = seen.length - read;
+      const compared = seen.filter((r) => r.other && details.has(r.id)).length;
+      const lost = notRead();
+      const lostOthers = seen.length - read - compared;
+      if (lost.length) {
+        const names = lost.slice(0, 5).map((r) => r.name).join(', ') + (lost.length > 5 ? L(` e mais ${lost.length - 5}`, ` and ${lost.length - 5} more`) : '');
+        html += `<p class="sbc-warn">${escapeHtml(lost.length === 1
+          ? L(`Não foi possível ler 1 insígnia sua, que ficou fora do cálculo: ${names}. O total pode mudar.`, `Could not read 1 of your badges, which was left out of the calculation: ${names}. The total may change.`)
+          : L(`Não foi possível ler ${lost.length} insígnias suas, que ficaram fora do cálculo: ${names}. O total pode mudar.`, `Could not read ${lost.length} of your badges, which were left out of the calculation: ${names}. The total may change.`))} <button class="sbc-link" data-act="more">${L('Tentar de novo', 'Try again')}</button></p>`;
+      }
+      if (failedPages)
+        html += `<p class="sbc-warn">${L('Parte da sua lista de insígnias não carregou e ficou fora do cálculo. Recarregue a página.', 'Part of your badge list did not load and was left out of the calculation. Reload the page.')}</p>`;
       if (couldImprove())
         html += `<p class="sbc-warn">${rest > 0
           ? L(`A análise parou em ${read} de ${started.length} insígnias incompletas, e ainda pode haver opção mais barata.`, `The check stopped at ${read} of ${started.length} incomplete badges, and there may be a cheaper option.`)
           : L('A análise parou antes do fim, e ainda pode haver opção mais barata.', 'The check stopped before the end, and there may be a cheaper option.')} <button class="sbc-link" data-act="more">${L('Continuar análise', 'Keep checking')}</button></p>`;
-      else if (rest > 0)
+      else if (rest > 0 && !lost.length && !failedPages)
         html += `<p class="sbc-muted">${L(`Todas as ${started.length} insígnias incompletas foram consideradas. ${rest} delas não devem sair mais baratas, e os preços não foram consultados.`, `All ${started.length} incomplete badges were considered. ${rest} of them should not be cheaper, so their prices were not checked.`)}</p>`;
-      else html += `<p class="sbc-muted">${L(`Todas as ${started.length} insígnias incompletas foram analisadas.`, `All ${started.length} incomplete badges were checked.`)}</p>`;
+      else if (!lost.length && !failedPages) html += `<p class="sbc-muted">${L(`Todas as ${started.length} insígnias incompletas foram analisadas.`, `All ${started.length} incomplete badges were checked.`)}</p>`;
       if (others.size && !couldImprove())
-        html += `<p class="sbc-muted">${compared
-          ? L(`Jogos fora da sua lista comparados: ${compared}.`, `Games outside your list compared: ${compared}.`)
+        html += `<p class="sbc-muted">${compared || lostOthers
+          ? L(`Jogos fora da sua lista comparados: ${compared}.`, `Games outside your list compared: ${compared}.`) + (lostOthers ? L(` Não lidos por falha: ${lostOthers}.`, ` Not read because of an error: ${lostOthers}.`) : '')
           : L('Os jogos fora da sua lista não devem sair mais baratos neste cálculo.', 'Games outside your list should not be cheaper in this calculation.')} ${L('Referência de preços:', 'Price reference:')} <a href="https://www.steamcardexchange.net/" target="_blank">Steam Card Exchange</a>.</p>`;
       if (st.setsNote)
         html += `<p class="sbc-muted">${L('Não foi possível ler a lista de preços do Steam Card Exchange. O cálculo usou só as suas insígnias.', 'Could not read the Steam Card Exchange price list. The calculation used only your badges.')}</p>`;
@@ -3042,7 +3091,8 @@
             onProgress(L(`Procurando ${side.label}: parte ${page}`, `Looking for ${side.label}: part ${page}`) + (attempt > 1 ? L(`, tentativa ${attempt}`, `, attempt ${attempt}`) : '') + '...') }
         );
         Object.assign(side, found);
-      } catch {
+      } catch (e) {
+        if (e instanceof SessionError) return { error: `${sessionText()} ${L('Nada foi adicionado.', 'Nothing was added.')}` };
         return { error: L(`A Steam não respondeu ao carregar ${side.label}. Nada foi adicionado. Tente de novo para continuar de onde parou, ou escolha outro bot.`, `Steam did not respond while loading ${side.label}. Nothing was added. Try again to pick up where it stopped, or choose another bot.`), retry: true };
       }
       if (side.missing.length)
@@ -3153,7 +3203,7 @@
     }
     unverified = failedPages + ready.filter((r) => !details.has(r.id)).length;
     const extras = new Map();
-    if (own) createPanel({ rows, details, extras, maxed });
+    if (own) createPanel({ rows, details, extras, maxed, failedPages });
 
     const label = () => L('Exportar relatório', 'Export report');
     const exportReport = async () => {
