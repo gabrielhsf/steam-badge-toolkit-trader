@@ -49,9 +49,9 @@ Se a tela não abrir, clique no ícone do Tampermonkey, escolha **Criar um novo 
 3. Em "Como comprar", escolha:
    - **Comprar agora:** compra na hora, pelo menor valor à venda.
    - **Fazer oferta:** cria uma ordem de compra R$ 0,01 acima da maior atual. Costuma sair mais barato, mas depende de alguém vender. O valor pode ser mudado em "ver preços".
-4. Clique em **Ver preços para o nível**. Se a busca automática estiver desligada, o botão é **Calcular preços**.
+4. Clique em **Ver preços**. O mesmo botão passa a dizer **Comprar cartas**, com o valor. Para consultar a Steam de novo, clique em **atualizar preços**, ao lado do total.
 
-Ao abrir a página, o painel busca os preços do próximo nível em segundo plano, sem mudar a tela. Clique em **Ver preços para o nível** quando quiser ver o valor e as cartas. Se a busca ainda não tiver acabado, ele mostra o que já achou e continua atrás de opções mais baratas. Você pode mudar o nível ou trocar de aba sem esperar. Para buscar só quando pedir, desligue a opção na engrenagem.
+Ao abrir a página, o painel busca os preços do próximo nível em segundo plano, sem mudar a tela. Clique em **Ver preços** quando quiser ver o valor e as cartas. Se a busca ainda não tiver acabado, ele mostra o que já achou e continua atrás de opções mais baratas. Você pode mudar o nível ou trocar de aba sem esperar. Para buscar só quando pedir, desligue a opção na engrenagem.
 
 Se os sets prontos já bastarem, o painel avisa que não é preciso comprar nada.
 
@@ -119,7 +119,7 @@ Clique na engrenagem, no alto do painel. As opções abrem em uma janela, e voc�
 - **Bots ignorados:** ficam fora das próximas buscas, mesmo que estejam em Meus bots. Clique em **ignorar bot** ao lado de uma troca encontrada ou cole na janela o link do perfil, o link de troca ou o SteamID64, um por linha. Para desfazer, clique em **deixar de ignorar**.
 
 ### Comprar o que falta
-1. Clique em **Comprar para o nível** (ou **Comprar o restante**, se houver trocas; ou **Fazer ofertas**, se escolheu essa opção). Cada página da Steam aceita até 100 cartas diferentes; acima disso, o painel divide em partes.
+1. Clique em **Comprar cartas** (ou **Fazer ofertas**, se escolheu essa opção). Cada página da Steam aceita até 100 cartas diferentes; acima disso, o painel divide em partes.
 2. Confira cartas, quantidades, preços e total.
 3. Confirme a compra na página da Steam.
 

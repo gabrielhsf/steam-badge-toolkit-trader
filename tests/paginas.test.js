@@ -137,7 +137,7 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
   const pick = (sel, value) => { const el = d.querySelector(sel); if (value !== undefined) el.value = value; else el.checked = true; el.dispatchEvent(new w.Event('change', { bubbles: true })); };
   const click = (sel) => d.querySelector(sel).click();
   const uncheck = (sel) => { const el = d.querySelector(sel); el.checked = false; el.dispatchEvent(new w.Event('change', { bubbles: true })); };
-  const calc = async () => { click('[data-act=calc]'); await until(() => !d.querySelector('[data-act=calc]').disabled); };
+  const calc = async () => { click(d.querySelector('[data-act=calc]') ? '[data-act=calc]' : '[data-act=refresh]'); await until(() => !d.querySelector('.sbc-busy')?.textContent); };
   return { w, d, until, setReq, req: a_req, calls, opened, store, text, pick, click, uncheck, calc };
 }
 
@@ -200,12 +200,16 @@ test('trocas: busca a pedido, monta a proposta e tira a carta da compra', async 
   await a.calc();
   assert.equal(a.req.length, 0, 'não baixa bots sem pedido');
   assert.match(a.text(), /repetidas podem virar até 1 carta/);
+  // Registra cada mudança da tela: olhar de tempos em tempos perderia o momento.
+  let during = false;
+  new a.w.MutationObserver(() => { during ||= !!a.d.querySelector('[data-offer]') && /Procurando trocas: bot/.test(a.text()); })
+    .observe(a.d.querySelector('#sbc_panel'), { childList: true, subtree: true, characterData: true });
   a.click('[data-act=trades]');
   for (let i = 0; i < 200 && !a.d.querySelector('[data-offer]'); i++) await new Promise((r) => setTimeout(r, 5));
   assert.equal(a.req[0].anonymous, true, 'lista de bots vai sem cookies');
   assert.match(a.text(), /Bom <b>/);
-  assert.match(a.text(), /Procurando trocas: bot/, 'mostra a troca enquanto segue procurando');
   await settle();
+  assert.ok(during, 'mostra a troca enquanto segue procurando');
   assert.match(a.text(), /Repetidas.*Nenhuma, fecha com as trocas/);
   assert.match(a.text(), /Economia com as trocas: R\$ 0,25/);
   a.click('[data-offer]');
@@ -684,14 +688,14 @@ const calm = (a) => a.until(() => !a.d.querySelector('.sbc-busy')?.textContent);
 test('ao abrir: calcula sozinho e libera a compra em um clique', async () => {
   const a = await app({ saved: AUTO });
   await a.until(() => a.d.querySelector('[data-act=reveal]') && a.store.sbc_prices);
-  assert.match(a.d.querySelector('[data-act=reveal]').textContent, /Ver preços para o nível 77/);
+  assert.match(a.d.querySelector('[data-act=reveal]').textContent, /^Ver preços$/);
   assert.equal(a.d.querySelector('[data-act=buy]'), null);
   assert.doesNotMatch(a.text(), /Buscando|Total/, 'a busca não mexe na tela');
   assert.doesNotMatch([...a.d.querySelectorAll('.sbc-chip')].map((c) => c.textContent).join(), /R\$/);
   a.click('[data-act=reveal]');
   await a.until(() => a.d.querySelector('[data-act=buy]'));
   await calm(a);
-  assert.match(a.d.querySelector('[data-act=buy]').textContent, /Comprar para o nível 77: R\$ 0,25/);
+  assert.match(a.d.querySelector('[data-act=buy]').textContent, /^Comprar cartas: R\$ 0,25$/);
   assert.equal(a.opened.length, 0, 'não abre a compra sozinho');
   a.click('[data-act=buy]');
   assert.equal(a.opened.length, 1);
@@ -722,7 +726,7 @@ test('cálculo automático cede a vez: trocar de aba e mudar o nível funcionam 
   await a.until(() => a.d.querySelector('[data-act=calc]')?.disabled === false && a.d.querySelector('[data-act=target]').value === '78');
   assert.equal(a.d.querySelector('[data-act=buy]'), null, 'o plano antigo não vale para o novo nível');
   await a.calc();
-  assert.match(a.d.querySelector('[data-act=buy]').textContent, /nível 78/);
+  assert.match(a.d.querySelector('[data-act=buy]').textContent, /Comprar cartas/);
 
   const b = await app({ saved: AUTO, many });
   b.click('[data-tab=trades]');
@@ -778,4 +782,24 @@ test('página de compra com falha da Steam: tenta de novo até 3 vezes', async (
   const [last, same] = await open(3);
   assert.match(last, /Espere um pouco e recarregue/);
   assert.equal(same, '3');
+});
+
+test('botão único: ver preços vira comprar, e atualizar consulta a Steam de novo', async () => {
+  const a = await app();
+  const books = (x) => x.calls.filter((u) => u.includes('/orderbook'));
+  const labels = () => [...a.d.querySelectorAll('.sbc-go button')].map((b) => b.textContent);
+  assert.deepEqual(labels(), ['Ver preços']);
+  await a.calc();
+  assert.equal(labels().length, 1);
+  assert.match(labels()[0], /^Comprar cartas: R\$ /);
+  const total = labels()[0];
+  const before = books(a).length;
+  a.click('[data-act=refresh]');
+  await a.until(() => !a.d.querySelector('.sbc-busy').textContent);
+  assert.ok(books(a).length > before, 'não reaproveita os preços guardados');
+  assert.deepEqual(labels(), [total]);
+  a.pick('input[name=sbc_mode][value=order]');
+  await a.until(() => /^Fazer ofertas: R\$ /.test(labels()[0]));
+  a.click('[data-act=up]');
+  assert.deepEqual(labels(), ['Ver preços']);
 });

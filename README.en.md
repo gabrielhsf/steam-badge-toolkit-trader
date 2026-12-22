@@ -51,9 +51,9 @@ If that page doesn't open, click the Tampermonkey icon, choose **Create a new sc
 3. Under **How to buy**, choose:
    - **Buy now**: buys right away at the lowest listing.
    - **Make an offer**: places a buy order 0.01 above the highest current one. It is usually cheaper, but someone has to sell to you. You can change the amount under **see prices**.
-4. Click **See prices for level**. If the automatic search is off, the button is **Calculate prices**.
+4. Click **See prices**. The same button then says **Buy cards**, with the amount. To check Steam again, click **refresh prices**, next to the total.
 
-When the page opens, the panel looks for next level prices in the background, without changing the screen. Click **See prices for level** whenever you want to see the amount and the cards. If the search is not over yet, it shows what it has found and keeps looking for cheaper options. You can change the level or switch tabs without waiting. To search only when you ask, turn the option off under the gear icon.
+When the page opens, the panel looks for next level prices in the background, without changing the screen. Click **See prices** whenever you want to see the amount and the cards. If the search is not over yet, it shows what it has found and keeps looking for cheaper options. You can change the level or switch tabs without waiting. To search only when you ask, turn the option off under the gear icon.
 
 If your complete sets are enough, the panel tells you there is nothing to buy.
 
@@ -121,7 +121,7 @@ Click the gear at the top of the panel. The options open in a window; close it w
 - **Ignored bots:** they are left out of the next searches, even if they are in My bots. Click **ignore bot** next to a trade that was found, or paste a profile link, a trade link or a SteamID64 in the window, one per line. To undo it, click **stop ignoring**.
 
 ### Buy what is missing
-1. Click **Buy for level**, or **Buy the rest** if there are trades, or **Make offers** if you chose that option. Each Steam page takes up to 100 different cards; above that, the panel splits it into parts.
+1. Click **Buy cards**, or **Make offers** if you chose that option. Each Steam page takes up to 100 different cards; above that, the panel splits it into parts.
 2. Check the cards, quantities, prices and total.
 3. Confirm the purchase on Steam's page.
 
