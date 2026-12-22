@@ -168,7 +168,7 @@ Open the [install link](https://raw.githubusercontent.com/gabrielhsf/steam-badge
 - **Price list:** the reading order and the games outside your list come from [Steam Card Exchange](https://www.steamcardexchange.net/), which may be a few hours behind. The price used in the plan is always read from Steam. The list is kept for 12 hours; if it fails, the calculation uses only your badges.
 - **Privacy:** the script never asks for your password or Steam API key. The public bot list comes from `asf.justarchi.net`, requested without your cookies. The Steam Card Exchange price list is read the same way.
 - **Changes on Steam:** the script uses internal requests of the site, which can change without notice.
-- **Updates:** when you open the settings, the script checks the version published on GitHub, without sending any account data.
+- **Updates:** every time you open the settings, the script checks the version published on GitHub, without sending any account data.
 - **Other extensions:** it works on its own and needs none of them.
 
 ## Development

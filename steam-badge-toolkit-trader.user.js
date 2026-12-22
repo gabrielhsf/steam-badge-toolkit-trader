@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.15.0
+// @version      5.16.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,9 +26,8 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.15.0';
+  const VERSION = '5.16.0';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
-  const UPDATE_TTL_MS = 60 * 60 * 1000;
   const LANG_KEY = 'sbc_lang';
 
   // Português se a Steam ou o navegador estiver em português; inglês nos demais casos.
@@ -903,13 +902,10 @@
   }
 
   // Versão publicada no GitHub, no mesmo arquivo do link de instalação. Vai sem cookies.
-  async function loadLatest(force) {
-    const cached = GM_getValue('sbc_latest');
-    if (!force && cached && Date.now() - cached.at < UPDATE_TTL_MS) return cached.version;
+  async function loadLatest() {
     const text = await getExternal(INSTALL_URL);
     const version = text.match(/@version\s+(\d+(?:\.\d+)*)/)?.[1];
     if (!version) throw new Error('versão');
-    GM_setValue('sbc_latest', { at: Date.now(), version });
     return version;
   }
 
@@ -1614,6 +1610,7 @@
     #sbc_panel .sbc-thumb img{width:100%;height:100%;object-fit:cover;display:block}
     #sbc_panel .sbc-thumb b{position:absolute;right:0;bottom:0;background:rgba(0,0,0,.8);font-size:10px;line-height:14px;padding:0 3px;color:#fff}
     #sbc_panel .sbc-card td{color:#8f98a0;font-size:12px;border:0;padding:2px 6px}
+    #sbc_panel .sbc-update{display:flex;align-items:center;gap:20px;margin-top:8px}
     #sbc_panel .sbc-go{margin-left:auto}
     #sbc_panel .sbc-go .sbc-main{padding:8px 28px}
     #sbc_panel .sbc-spin{display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-1px;border:2px solid rgba(234,247,196,.35);border-top-color:#eaf7c4;border-radius:50%;animation:sbc-spin .8s linear infinite}
@@ -1776,18 +1773,18 @@
       const text =
         update === 'checking' ? L('Verificando atualizações...', 'Checking for updates...')
         : update === 'error' ? `${L('Não foi possível verificar atualizações.', 'Could not check for updates.')} ${again}`
-        : isNewer(update, VERSION) ? `<b>${L(`Versão ${update} disponível.`, `Version ${update} available.`)}</b> <a href="${INSTALL_URL}" target="_blank">${L('Atualizar', 'Update')}</a> ${L('e depois recarregue esta página.', 'and then reload this page.')}`
+        : isNewer(update, VERSION) ? `<b>${L(`Versão ${update} disponível.`, `Version ${update} available.`)}</b> ${L('Atualize, confirme no Tampermonkey e recarregue.', 'Update, confirm in Tampermonkey and reload.')}<span class="sbc-update"><a href="${INSTALL_URL}" target="_blank">${L('Atualizar', 'Update')}</a><button data-act="reload">${L('Recarregar página', 'Reload page')}</button></span>`
         : `${L('Você está com a versão mais recente.', 'You have the latest version.')} ${again}`;
       return `${L('Versão', 'Version')} ${VERSION}. ${text}`;
     };
-    async function checkUpdate(force) {
+    async function checkUpdate() {
       const draw = () => {
         const el = settings.querySelector('.sbc-version');
         if (el) el.innerHTML = versionHtml();
       };
       update = 'checking';
       draw();
-      update = await loadLatest(force).catch(() => 'error');
+      update = await loadLatest().catch(() => 'error');
       draw();
     }
     function drawSettings(note = '', ignoreNote = '') {
@@ -1889,7 +1886,8 @@
         restartBots();
         drawSettings();
       } else if (act === 'addignored') addIgnored();
-      else if (act === 'checkupdate') checkUpdate(true);
+      else if (act === 'checkupdate') checkUpdate();
+      else if (act === 'reload') location.reload();
       if (act === 'close') return closeSettings();
       if (act === 'savebots') {
         const bots = parseTradeLinks(settings.querySelector('[data-field=mine]').value);

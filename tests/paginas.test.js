@@ -431,9 +431,14 @@ test('versão: avisa quando há uma mais nova e só consulta ao abrir a janela',
   assert.match(old.d.querySelector('.sbc-version a').href, /steam-badge-toolkit-trader\.user\.js$/);
   const same = await look(current);
   assert.match(same.d.querySelector('.sbc-version').textContent, /mais recente/);
+  assert.equal(same.d.querySelector('[data-act=reload]'), null);
   same.click('[data-act=close]');
   same.click('[data-act=settings]');
-  assert.equal(same.req.length, 1, 'usa a resposta guardada');
+  assert.equal(same.req.length, 2, 'consulta de novo a cada abertura');
+  // A página simulada não navega: a tentativa de recarregar aparece como aviso.
+  const reloaded = new Promise((r) => old.w._virtualConsole.once('jsdomError', (e) => r(e.message)));
+  old.click('[data-act=reload]');
+  assert.match(await reloaded, /navigation/i);
   assert.match((await look('')).d.querySelector('.sbc-version').textContent, /Não foi possível/);
   assert.deepEqual([s.isNewer('5.10.0', '5.9.9'), s.isNewer('5.4', '5.4.0'), s.isNewer('5.3.9', '5.4.0')], [true, false, false]);
 });

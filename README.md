@@ -167,7 +167,7 @@ Abra de novo o [link de instalação](https://raw.githubusercontent.com/gabrielh
 - **Privacidade:** o script não pede senha nem chave da Steam. A lista pública de bots vem de `asf.justarchi.net`, consultada sem os seus cookies. A lista de preços do Steam Card Exchange é lida do mesmo jeito.
 - **Mudanças na Steam:** o script usa consultas internas do site, que podem mudar sem aviso.
 - **Idioma:** o painel abre em português se a Steam ou o navegador estiver em português, e em inglês nos demais casos. Dá para trocar na engrenagem.
-- **Atualizações:** ao abrir as configurações, o script consulta a versão publicada no GitHub, sem enviar dados da sua conta.
+- **Atualizações:** toda vez que você abre as configurações, o script consulta a versão publicada no GitHub, sem enviar dados da sua conta.
 - **Outras extensões:** ele funciona sozinho e não depende de nenhuma.
 
 ## Para desenvolver
