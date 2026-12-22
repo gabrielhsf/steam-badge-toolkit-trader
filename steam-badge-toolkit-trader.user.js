@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.5.0
+// @version      5.5.1
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots e compras das cartas que faltam
 // @description:en  Shows complete sets, works out your next level and prepares bot trades and purchases of missing cards
 // @author       gabrielhsf
@@ -24,7 +24,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.5.0';
+  const VERSION = '5.5.1';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const UPDATE_TTL_MS = 60 * 60 * 1000;
   const LANG_KEY = 'sbc_lang';
@@ -203,7 +203,8 @@
     }));
   }
 
-  // Tira as propostas cujas cartas já chegaram e as antigas demais.
+  // Tira as propostas cujas cartas já chegaram, as antigas demais e as que não valem mais,
+  // porque a carta oferecida saiu do inventário. Cada insígnia craftada desde então gastou uma de cada carta.
   function settleOffers(offers, details, now = Date.now()) {
     return offers.filter((o) => {
       if (now - o.at > OFFER_TTL_MS) return false;
@@ -213,11 +214,23 @@
         const key = `${w.badgeId}|${w.get.index}`;
         expected[key] = (expected[key] ?? o.before[key] ?? 0) + 1;
       });
-      return !Object.entries(expected).every(([key, qty]) => {
+      const arrived = Object.entries(expected).every(([key, qty]) => {
         const [id, index] = key.split('|');
         const badge = details.get(id);
-        return badge && badge.cards[index]?.qty >= qty;
+        const crafted = badge && o.levels?.[id] !== undefined ? Math.max(0, badge.level - o.levels[id]) : 0;
+        return badge && badge.cards[index]?.qty >= qty - crafted;
       });
+      const giving = {};
+      o.swaps.forEach((w) => {
+        const key = `${w.badgeId}|${w.give.index}`;
+        giving[key] = (giving[key] || 0) + 1;
+      });
+      const gone = Object.entries(giving).some(([key, n]) => {
+        const [id, index] = key.split('|');
+        const card = details.get(id)?.cards[index];
+        return card && card.qty < n;
+      });
+      return !arrived && !gone;
     });
   }
 
@@ -1882,8 +1895,10 @@
           .filter((o) => o.swaps.length);
         offer.at = Date.now();
         offer.before = {};
+        offer.levels = {};
         offer.swaps.forEach((w) => {
           offer.before[`${w.badgeId}|${w.get.index}`] = details.get(w.badgeId).cards[w.get.index].qty;
+          offer.levels[w.badgeId] = details.get(w.badgeId).level;
         });
       }
       saveOffers();
@@ -2136,6 +2151,18 @@
       }
     });
     render();
+
+    // As insígnias das propostas abertas podem não ter sido lidas ainda: sem isso, uma troca concluída segue na lista.
+    const inOffers = rows.filter((r) => !details.has(r.id) && st.offers.some((o) => o.swaps.some((w) => w.badgeId === r.id)));
+    if (inOffers.length)
+      runBatches(inOffers, async (r) => {
+        const d = await loadBadge(r, true);
+        if (d) details.set(d.id, d);
+      }).then(() => {
+        st.offers = settleOffers(st.offers, details);
+        saveOffers();
+        if (!st.busy) render();
+      }).catch(() => {});
   }
 
   // ─── Página de compra múltipla ────────────────────────────────────────────

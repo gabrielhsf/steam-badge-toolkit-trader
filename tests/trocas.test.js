@@ -179,3 +179,13 @@ test('análise: só para quando o resto não tem como ser mais barato', () => {
   assert.equal(s.canBeat(8, 15, { ...plan, missingSets: 1 }), true);
   assert.equal(s.canBeat(8, 0, plan), true);
 });
+
+test('proposta some quando a carta chegou e o set já foi craftado', () => {
+  const at = (q, level) => new Map([['10', { ...badge(q), level }]]);
+  // Tinha 2 e 0, trocou, ficou com 1 e 1 e craftou.
+  assert.equal(s.settleOffers([offer()], at([0, 0], 1), 2000).length, 0, 'não tem mais a carta oferecida');
+  assert.equal(s.settleOffers([offer({ levels: { 10: 0 } })], at([1, 0], 1), 2000).length, 0);
+  // Craftou com as cartas que já tinha; a proposta segue de pé.
+  const waiting = offer({ before: { '10|1': 1 }, levels: { 10: 0 } });
+  assert.equal(s.settleOffers([waiting], at([1, 0], 1), 2000).length, 1);
+});

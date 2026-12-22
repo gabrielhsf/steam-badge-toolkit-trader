@@ -460,3 +460,18 @@ test('relatório: texto e planilha tratam falha de leitura e nome que parece fó
   assert.match(csv, /"B ""x"""/);
   assert.equal(csv.split('\r\n').length, 4);
 });
+
+test('proposta concluída sai da lista ao abrir a página, sem precisar calcular', async () => {
+  const swap = (give, get) => ({ id: 'v', status: 'sent', from: 'level', at: Date.now(), botId: '76561198000000001', botName: 'Violino', token: 'y',
+    before: { [`40|${get}`]: 0 }, swaps: [{ badgeId: '40', badgeName: 'Repetidas', give: { index: give, name: 'a', img: '', hash: 'a' }, get: { index: get, name: 'b', img: '', hash: 'b' } }] });
+  const open = async (o) => {
+    const a = await app({ trade: true, saved: { 'sbc_offers:/id/eu/': [o] } });
+    await a.until(() => a.calls.some((u) => u.includes('ajaxgetbadgeinfo/40')));
+    await settle(60);
+    return a;
+  };
+  const done = await open(swap(1, 0)); // a carta oferecida (S) já não está no inventário
+  assert.doesNotMatch(done.text(), /Violino/);
+  assert.equal(done.store['sbc_offers:/id/eu/'].length, 0);
+  assert.match((await open(swap(0, 1))).text(), /Violino/, 'a pendente continua');
+});
