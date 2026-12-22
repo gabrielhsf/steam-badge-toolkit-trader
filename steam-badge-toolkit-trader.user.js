@@ -1,9 +1,9 @@
 // ==UserScript==
-// @name         Steam Badge Set Counter
-// @namespace    http://tampermonkey.net/
-// @version      4.2.0
-// @description  Conta sets completos, calcula o próximo nível e prepara trocas e compras das cartas faltantes na página da Steam
-// @author       You
+// @name         Steam Badge Toolkit Trader
+// @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
+// @version      5.0.0
+// @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots e compras das cartas que faltam
+// @author       gabrielhsf
 // @match        https://steamcommunity.com/id/*/badges*
 // @match        https://steamcommunity.com/profiles/*/badges*
 // @match        https://steamcommunity.com/market/multibuy*
@@ -19,7 +19,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '4.2.0';
+  const VERSION = '5.0.0';
   const XP_PER_SET = 100;
   const MAX_LEVEL = 5;
   const MAX_LEVEL_FOIL = 1;
@@ -848,7 +848,7 @@
       ...txtLines,
       ``,
       `---`,
-      `*Gerado por Steam Badge Set Counter v${VERSION}*`,
+      `*Gerado por Steam Badge Toolkit Trader v${VERSION}*`,
     ].join('\n');
 
     // Serializa details para JSON embutido (inclui dados de cartas)
@@ -962,7 +962,7 @@
     <button onclick="downloadMd()">Baixar .md</button>
   </div>
 
-  <footer>Gerado por Steam Badge Set Counter v${VERSION} &bull; Clique no nome de uma badge para ver detalhes das cartas</footer>
+  <footer>Gerado por Steam Badge Toolkit Trader v${VERSION} &bull; Clique no nome de uma badge para ver detalhes das cartas</footer>
 </div>
 
 <!-- Modal de detalhes -->

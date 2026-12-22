@@ -1,8 +1,8 @@
 {
-  "name": "steam-badge-set-counter",
-  "version": "4.2.0",
+  "name": "steam-badge-toolkit-trader",
+  "version": "5.0.0",
   "private": true,
-  "description": "Userscript que conta sets de insígnias da Steam e calcula o próximo nível",
+  "description": "Userscript que calcula o próximo nível da Steam e prepara trocas e compras de cartas",
   "scripts": { "test": "node --test tests/*.test.js" },
   "devDependencies": { "jsdom": "^27.0.0" }
 }

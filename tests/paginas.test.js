@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
-const FILE = path.join(__dirname, '../steam-badge-set-counter.user.js');
+const FILE = path.join(__dirname, '../steam-badge-toolkit-trader.user.js');
 const s = require(FILE);
 const doc = (h) => new JSDOM(h).window.document;
 

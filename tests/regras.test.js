@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const s = require('../steam-badge-set-counter.user.js');
+const s = require('../steam-badge-toolkit-trader.user.js');
 
 const badge = (over = {}) => ({
   id: 'a', name: 'A', level: 0, foil: false, event: false, canCraft: false,

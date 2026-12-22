@@ -1,4 +1,4 @@
-# Steam Badge Set Counter: próximo nível e compra de cartas
+# Steam Badge Toolkit Trader: próximo nível, trocas e compra de cartas
 
 Data: 22/12/2026. Situação: desenho aprovado na conversa.
 
@@ -57,3 +57,7 @@ Mostrar quanto falta para o nível desejado e o jeito mais barato de chegar lá,
 - A estimativa pode estar centavos atrasada, então um jogo quase empatado pode ficar de fora. Na opção "Criar ordem", são confirmados sets a mais para reduzir isso.
 - Se a busca por jogo falhar, volta a consulta carta por carta.
 - Medição de 22/12/2026 na conta do usuário: 25 jogos em 5,3 s, contra 261 consultas em cerca de 1 minuto.
+
+## Nome (pedido posterior)
+- Steam Badge Set Counter virou Steam Badge Toolkit Trader na 5.0.0, ao reunir três frentes: a contagem de sets original, as trocas da steam-trade e a ideia do ASF STM.
+- A troca montada pelo script com um bot real foi enviada pelo usuário e aceita em 22/12/2026.
