@@ -1,5 +1,7 @@
 # Steam Badge Toolkit Trader
 
+**Português** | [English](README.en.md)
+
 Script para a página de insígnias da Steam. Ele mostra quanto falta para o nível que você quer e o caminho mais barato para chegar lá: usar os sets que você já tem, trocar cartas repetidas com bots ou comprar as que faltam.
 
 **O script nunca compra nem envia trocas sozinho.** Ele prepara tudo, e você confere e confirma na página da Steam.
@@ -24,10 +26,10 @@ O Tampermonkey é a extensão que roda o script.
 3. No Tampermonkey, clique em **Detalhes** e ligue **Permitir scripts do usuário**. Se essa opção não existir, ligue o **Modo do desenvolvedor** no canto da página de extensões.
 
 ### 2. Adicione o script
-1. Neste repositório, abra o arquivo `steam-badge-toolkit-trader.user.js`.
-2. Clique no botão de copiar o conteúdo do arquivo (**Copy raw file**).
-3. Clique no ícone do Tampermonkey e em **Criar um novo script**.
-4. Apague tudo o que aparecer, cole o conteúdo copiado e salve com Ctrl+S (no Mac, Cmd+S).
+1. Abra [este link de instalação](https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js).
+2. O Tampermonkey mostra uma tela com o nome do script. Clique em **Instalar**.
+
+Se a tela não abrir, clique no ícone do Tampermonkey, escolha **Criar um novo script**, apague tudo, cole o conteúdo do arquivo `steam-badge-toolkit-trader.user.js` e salve com Ctrl+S (no Mac, Cmd+S).
 
 ### 3. Confira
 1. Entre na Steam pelo navegador, em [steamcommunity.com](https://steamcommunity.com).
@@ -77,7 +79,7 @@ Depois que as cartas chegarem, faça as insígnias na própria Steam.
 
 ## Atualizar
 
-Abra o script no Tampermonkey, troque todo o conteúdo pelo do arquivo novo, salve e recarregue a página da Steam.
+Abra de novo o [link de instalação](https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js), confirme a atualização no Tampermonkey e recarregue a página da Steam.
 
 **Quem usava o Steam Badge Set Counter:** o nome mudou na versão 5.0.0, e o Tampermonkey trata este como um script novo. Instale-o pelos passos acima e apague o antigo. Os links de "Meus bots" precisam ser colados de novo.
 
