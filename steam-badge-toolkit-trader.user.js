@@ -1,11 +1,14 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.3.0
+// @version      5.4.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots e compras das cartas que faltam
 // @description:en  Shows complete sets, works out your next level and prepares bot trades and purchases of missing cards
 // @author       gabrielhsf
 // @license      MIT
+// @updateURL    https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js
+// @downloadURL  https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js
+// @connect      raw.githubusercontent.com
 // @match        https://steamcommunity.com/id/*/badges*
 // @match        https://steamcommunity.com/profiles/*/badges*
 // @match        https://steamcommunity.com/market/multibuy*
@@ -21,7 +24,9 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.3.0';
+  const VERSION = '5.4.0';
+  const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
+  const UPDATE_TTL_MS = 60 * 60 * 1000;
   const LANG_KEY = 'sbc_lang';
 
   // Português se a Steam ou o navegador estiver em português; inglês nos demais casos.
@@ -254,6 +259,20 @@
       found.set(id, { id, token: m[2] });
     }
     return [...found.values()];
+  }
+
+  // Perfis para ignorar, um por linha: link do perfil, link de troca ou SteamID64.
+  function parseProfiles(text) {
+    const out = { ids: [], vanity: [], invalid: [] };
+    for (const item of String(text).split(/\s+/).filter(Boolean)) {
+      const trade = item.match(/[?&]partner=(\d+)/);
+      const id = trade ? String(BigInt(trade[1]) + BigInt('76561197960265728')) : item.match(/^(?:\S*\/profiles\/)?(7656\d{13})(?!\d)/)?.[1];
+      const vanity = item.match(/steamcommunity\.com\/id\/([\w-]+)/i)?.[1];
+      if (id) out.ids.push(id);
+      else if (vanity) out.vanity.push(vanity);
+      else out.invalid.push(item);
+    }
+    return out;
   }
 
   // Os seus bots vêm primeiro. Fora da lista do ASF, são tratados como "aceita qualquer carta".
@@ -633,14 +652,40 @@
     );
   }
 
-  // Lista pública de bots do ASF. Vai sem cookies: nada da sua conta é enviado.
-  async function loadBots() {
-    const cached = GM_getValue('sbc_bots');
-    if (cached && Date.now() - cached.at < BOTS_TTL_MS) return cached.bots;
-    const text = await new Promise((resolve, reject) =>
+  // Número e nome públicos de um perfil. `path` é "id/apelido" ou "profiles/número".
+  async function loadProfile(path) {
+    const xml = await request(`https://steamcommunity.com/${path}/?xml=1`);
+    const id = xml.match(/<steamID64>(\d{17})<\/steamID64>/)?.[1];
+    return id ? { id, name: xml.match(/<steamID><!\[CDATA\[([\s\S]*?)\]\]><\/steamID>/)?.[1] || '' } : null;
+  }
+
+  // Versões antigas guardavam só o número.
+  const ignoredBots = () =>
+    (GM_getValue('sbc_ignored_bots') || []).map((b) => (typeof b === 'string' ? { id: b, name: '' } : b));
+  const saveIgnored = (list) => GM_setValue('sbc_ignored_bots', [...new Map(list.map((b) => [b.id, b])).values()]);
+
+  function isNewer(latest, current) {
+    const [a, b] = [latest, current].map((v) => String(v).split('.').map(Number));
+    for (let i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+    return false;
+  }
+
+  // Versão publicada no GitHub, no mesmo arquivo do link de instalação. Vai sem cookies.
+  async function loadLatest(force) {
+    const cached = GM_getValue('sbc_latest');
+    if (!force && cached && Date.now() - cached.at < UPDATE_TTL_MS) return cached.version;
+    const text = await getExternal(INSTALL_URL);
+    const version = text.match(/@version\s+(\d+(?:\.\d+)*)/)?.[1];
+    if (!version) throw new Error('versão');
+    GM_setValue('sbc_latest', { at: Date.now(), version });
+    return version;
+  }
+
+  const getExternal = (url) =>
+    new Promise((resolve, reject) =>
       GM_xmlhttpRequest({
         method: 'GET',
-        url: BOTS_URL,
+        url,
         anonymous: true,
         timeout: 20000,
         onload: (r) => (r.status === 200 ? resolve(r.responseText) : reject(new Error(`HTTP ${r.status}`))),
@@ -648,6 +693,12 @@
         ontimeout: () => reject(new Error('tempo')),
       })
     );
+
+  // Lista pública de bots do ASF. Vai sem cookies: nada da sua conta é enviado.
+  async function loadBots() {
+    const cached = GM_getValue('sbc_bots');
+    if (cached && Date.now() - cached.at < BOTS_TTL_MS) return cached.bots;
+    const text = await getExternal(BOTS_URL);
     const bots = sortBots(
       (JSON.parse(text).Result || []).filter(
         (b) => b.TradeToken && b.SteamIDText && (b.MatchableTypes || []).includes(TRADING_CARD_TYPE)
@@ -1176,7 +1227,8 @@
     #sbc_panel .sbc-settings{display:flex;flex-wrap:wrap;gap:18px 24px;align-items:flex-end;padding:18px 20px 22px}
     #sbc_panel .sbc-settings b{font-weight:400;color:#fff}
     #sbc_panel .sbc-wide{flex-basis:100%}
-    #sbc_panel .sbc-wide p:last-child{margin:0}
+    #sbc_panel .sbc-version{margin:0;padding-top:14px;border-top:1px solid rgba(255,255,255,.08)}
+    #sbc_panel .sbc-ignored{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-wrap:wrap;gap:4px 20px;max-height:120px;overflow:auto}
     #sbc_panel textarea::placeholder{color:#6f7a84}
     #sbc_panel .sbc-check{display:flex;align-items:center;gap:8px;min-height:32px;cursor:pointer}
     #sbc_panel .sbc-help{flex:1 1 300px;margin:0}
@@ -1327,6 +1379,7 @@
         render();
       } else if (b?.dataset.act === 'settings') {
         drawSettings();
+        checkUpdate();
         if (settings.showModal) settings.showModal();
         else settings.setAttribute('open', '');
       }
@@ -1341,12 +1394,33 @@
       st.tried.clear();
       if (!st.busy) render();
     };
-    function drawSettings(note = '') {
+    let update = 'checking';
+    const versionHtml = () => {
+      const again = `<button class="sbc-link" data-act="checkupdate">${L('Verificar agora', 'Check now')}</button>`;
+      const text =
+        update === 'checking' ? L('Verificando atualizações...', 'Checking for updates...')
+        : update === 'error' ? `${L('Não foi possível verificar atualizações.', 'Could not check for updates.')} ${again}`
+        : isNewer(update, VERSION) ? `<b>${L(`Versão ${update} disponível.`, `Version ${update} available.`)}</b> <a href="${INSTALL_URL}" target="_blank">${L('Atualizar', 'Update')}</a> ${L('e depois recarregue esta página.', 'and then reload this page.')}`
+        : `${L('Você está com a versão mais recente.', 'You have the latest version.')} ${again}`;
+      return `${L('Versão', 'Version')} ${VERSION}. ${text}`;
+    };
+    async function checkUpdate(force) {
+      const draw = () => {
+        const el = settings.querySelector('.sbc-version');
+        if (el) el.innerHTML = versionHtml();
+      };
+      update = 'checking';
+      draw();
+      update = await loadLatest(force).catch(() => 'error');
+      draw();
+    }
+    function drawSettings(note = '', ignoreNote = '') {
       const focused = settings.contains(document.activeElement) ? document.activeElement : null;
       const back = focused?.name ? `[name="${focused.name}"]:checked` : focused?.dataset.act && `[data-act="${focused.dataset.act}"]`;
       const mine = GM_getValue('sbc_my_bots') || [];
-      const ignored = GM_getValue('sbc_ignored_bots') || [];
-      const draft = settings.querySelector('textarea')?.value ?? mine.map(botLink).join('\n');
+      const ignored = ignoredBots();
+      const draft = settings.querySelector('[data-field=mine]')?.value ?? mine.map(botLink).join('\n');
+      const ignoreDraft = settings.querySelector('[data-field=ignored]')?.value || '';
       const saved = GM_getValue(LANG_KEY);
       const now = saved === 'pt' || saved === 'en' ? saved : 'auto';
       settings.setAttribute('aria-label', L('Configurações', 'Settings'));
@@ -1358,12 +1432,48 @@
         <label class="sbc-check"><input type="checkbox" name="sbc_fair" ${GM_getValue('sbc_fair') ? 'checked' : ''}> ${L('Esconder trocas em que eu dou cartas de maior valor', 'Hide trades where I give cards worth more')}</label>
         <div class="sbc-wide"><b>${L('Meus bots', 'My bots')} (${mine.length})</b>
           <p class="sbc-muted">${L('Sua lista de bots ou pessoas com quem prefere trocar cartas. A busca de trocas começa por eles e depois segue para a lista pública do ASF STM. Cole o link de troca de cada um, um por linha.', 'Your own list of bots or people you prefer to trade cards with. The trade search starts with them, then moves on to the public ASF STM list. Paste the trade link of each one, one per line.')}</p>
-          <textarea rows="4" placeholder="https://steamcommunity.com/tradeoffer/new/?partner=...&amp;token=..." aria-label="${L('Links de troca dos seus bots', 'Trade links of your bots')}">${escapeHtml(draft)}</textarea>
+          <textarea rows="4" data-field="mine" placeholder="https://steamcommunity.com/tradeoffer/new/?partner=...&amp;token=..." aria-label="${L('Links de troca dos seus bots', 'Trade links of your bots')}">${escapeHtml(draft)}</textarea>
           <button data-act="savebots">${L('Salvar meus bots', 'Save my bots')}</button> <span class="sbc-muted" role="status">${escapeHtml(note)}</span></div>
         <div class="sbc-wide"><b>${L('Bots ignorados', 'Ignored bots')} (${ignored.length})</b>
-          <p class="sbc-muted">${L('Ficam fora das próximas buscas. Para ignorar um bot, clique em "ignorar bot" ao lado de uma troca encontrada.', 'They are left out of the next searches. To ignore a bot, click "ignore bot" next to a trade that was found.')}</p>
-          ${ignored.length ? `<button class="sbc-link" data-act="unignore">${L('Voltar a consultar todos', 'Check them all again')}</button>` : ''}</div></div>`;
+          <p class="sbc-muted">${L('Ficam fora das próximas buscas, mesmo que estejam em Meus bots. Clique em "ignorar bot" ao lado de uma troca ou cole aqui o link do perfil, o link de troca ou o SteamID64, um por linha.', 'They are left out of the next searches, even if they are in My bots. Click "ignore bot" next to a trade, or paste a profile link, a trade link or a SteamID64 here, one per line.')}</p>
+          ${ignored.length ? `<ul class="sbc-ignored">${ignored.map((b) => `<li><a href="https://steamcommunity.com/profiles/${escapeHtml(b.id)}" target="_blank">${escapeHtml(b.name || b.id)}</a> <button class="sbc-link" data-release="${escapeHtml(b.id)}">${L('deixar de ignorar', 'stop ignoring')}</button></li>`).join('')}</ul>` : ''}
+          <textarea rows="2" data-field="ignored" placeholder="https://steamcommunity.com/id/..." aria-label="${L('Perfis para ignorar', 'Profiles to ignore')}">${escapeHtml(ignoreDraft)}</textarea>
+          <button data-act="addignored">${L('Ignorar', 'Ignore')}</button> <span class="sbc-muted" role="status">${escapeHtml(ignoreNote)}</span>
+          ${ignored.length > 1 ? `<button class="sbc-link" data-act="unignore">${L('Deixar de ignorar todos', 'Stop ignoring all')}</button>` : ''}</div>
+        <p class="sbc-wide sbc-muted sbc-version" role="status">${versionHtml()}</p></div>`;
       if (back) (settings.querySelector(back) || settings.querySelector('[data-act=close]')).focus();
+    }
+    // Trocas ainda não abertas com quem foi ignorado saem da lista.
+    const dropIgnored = () => {
+      const ids = new Set(ignoredBots().map((b) => b.id));
+      st.offers = st.offers.filter((o) => o.status === 'sent' || !ids.has(o.botId));
+      st.links = [];
+      if (!st.busy) render();
+    };
+    async function addIgnored() {
+      const field = settings.querySelector('[data-field=ignored]');
+      const button = settings.querySelector('[data-act=addignored]');
+      const { ids, vanity, invalid } = parseProfiles(field.value);
+      const known = new Map((GM_getValue('sbc_bots')?.bots || []).map((b) => [b.id, b.name]));
+      button.disabled = true;
+      const found = await runBatches(
+        [...ids.map((id) => ({ id })), ...vanity.map((v) => ({ vanity: v }))],
+        async (x) => {
+          if (known.has(x.id)) return { id: x.id, name: known.get(x.id) };
+          const p = await loadProfile(x.id ? `profiles/${x.id}` : `id/${x.vanity}`).catch(() => null);
+          return p || (x.id ? { id: x.id, name: '' } : { failed: x.vanity });
+        }
+      );
+      const added = found.filter((b) => b?.id);
+      const failed = [...invalid, ...found.filter((b) => b?.failed).map((b) => b.failed)];
+      saveIgnored([...ignoredBots(), ...added]);
+      settings.querySelector('[data-field=ignored]').value = failed.join('\n');
+      dropIgnored();
+      drawSettings('', [
+        added.length ? L(`Ignorados: ${added.length}.`, `Ignored: ${added.length}.`) : '',
+        failed.length ? L(`Não reconhecidos: ${failed.length}. Confira o que ficou no campo.`, `Not recognized: ${failed.length}. Check what was left in the field.`) : '',
+        !added.length && !failed.length ? L('Cole um link primeiro.', 'Paste a link first.') : '',
+      ].filter(Boolean).join(' '));
     }
     settings.addEventListener('change', (e) => {
       const t = e.target;
@@ -1387,12 +1497,18 @@
       if (e.target === settings) closeSettings();
     });
     settings.addEventListener('click', (e) => {
-      const act = e.target.closest('button')?.dataset.act;
+      const { act, release } = e.target.closest('button')?.dataset || {};
+      if (release) {
+        saveIgnored(ignoredBots().filter((b) => b.id !== release));
+        restartBots();
+        drawSettings();
+      } else if (act === 'addignored') addIgnored();
+      else if (act === 'checkupdate') checkUpdate(true);
       if (act === 'close') return closeSettings();
       if (act === 'savebots') {
-        const bots = parseTradeLinks(settings.querySelector('textarea').value);
+        const bots = parseTradeLinks(settings.querySelector('[data-field=mine]').value);
         GM_setValue('sbc_my_bots', bots);
-        settings.querySelector('textarea').value = bots.map(botLink).join('\n');
+        settings.querySelector('[data-field=mine]').value = bots.map(botLink).join('\n');
         restartBots();
         drawSettings(L(`Salvo. Links válidos: ${bots.length}.`, `Saved. Valid links: ${bots.length}.`));
       } else if (act === 'unignore') {
@@ -1605,7 +1721,7 @@
         st.error = L('Não foi possível baixar a lista de bots. Tente de novo mais tarde.', 'Could not download the bot list. Try again later.');
       }
       try {
-        const ignored = new Set(GM_getValue('sbc_ignored_bots') || []);
+        const ignored = new Set(ignoredBots().map((b) => b.id));
         const used = new Set(offersOf(from).filter((o) => !solo || o.status === 'sent').map((o) => o.botId));
         const total = (bots || []).length;
         if (bots) st.botsTotal = total;
@@ -1917,8 +2033,8 @@
       else if (drop || ignore) {
         const gone = st.offers.find((o) => o.id === (drop || ignore));
         if (ignore && gone)
-          GM_setValue('sbc_ignored_bots', [...new Set([...(GM_getValue('sbc_ignored_bots') || []), gone.botId])]);
-        st.offers = st.offers.filter((o) => o !== gone);
+          saveIgnored([...ignoredBots(), { id: gone.botId, name: gone.botName }]);
+        st.offers = st.offers.filter((o) => o !== gone && !(ignore && gone && o.botId === gone.botId && o.status !== 'sent'));
         st.links = [];
         saveOffers();
         render();
@@ -2135,7 +2251,7 @@
       xpForLevel, setsForLevel, readySets, maxNewSets, cardsForNewSets, toBook, buyNowPrice,
       orderPrice, unitPrice, newSetCost, planSets, parseMoney, formatLike, buildMultibuyUrls,
       isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, scriptJson,
-      tradeSets, tradeTargets, nextGroup, losesValue, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, withFavorites,
+      tradeSets, tradeTargets, nextGroup, losesValue, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, parseProfiles, isNewer, withFavorites,
       parseBadgeInfo, fillTrade,
     };
   } else if (location.pathname.startsWith('/market/multibuy')) runMultibuy();

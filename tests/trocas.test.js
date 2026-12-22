@@ -165,3 +165,9 @@ test('troca justa: só barra quando os dois preços são conhecidos', () => {
   const w = (give, get) => s.losesValue({ give: { value: give }, get: { value: get } });
   assert.deepEqual([w(24, 18), w(18, 24), w(20, 20), w(null, 5), w(5, null)], [true, false, false, false, false]);
 });
+
+test('perfis para ignorar: perfil, troca, número e apelido', () => {
+  const id = '76561198000000001';
+  const r = s.parseProfiles(`https://steamcommunity.com/profiles/${id}/ https://steamcommunity.com/tradeoffer/new/?partner=39734273&token=y\n${id}\nhttps://steamcommunity.com/id/Fulano-1/badges 123`);
+  assert.deepEqual(r, { ids: [id, id, id], vanity: ['Fulano-1'], invalid: ['123'] });
+});

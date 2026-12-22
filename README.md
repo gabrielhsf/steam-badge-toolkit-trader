@@ -79,7 +79,7 @@ Clique na engrenagem, no alto do painel. As opções abrem em uma janela, e voc�
 - **Bots por busca:** 25, 50 ou 100. Com mais bots, a busca demora mais, e a Steam pode limitar as consultas.
 - **Esconder trocas em que eu dou cartas de maior valor.**
 - **Meus bots:** sua lista de bots ou pessoas com quem prefere trocar cartas. Cole o link de troca de cada um, um por linha. A busca começa por eles e depois segue para a lista pública do ASF STM.
-- **Bots ignorados:** ficam fora das próximas buscas. Para ignorar um bot, clique em **ignorar bot** ao lado de uma troca encontrada. Para desfazer, clique em **Voltar a consultar todos**.
+- **Bots ignorados:** ficam fora das próximas buscas, mesmo que estejam em Meus bots. Clique em **ignorar bot** ao lado de uma troca encontrada ou cole na janela o link do perfil, o link de troca ou o SteamID64, um por linha. Para desfazer, clique em **deixar de ignorar**.
 
 ### Comprar o que falta
 1. Clique em **Abrir compra na Steam** (ou **Comprar o restante na Steam**, se houver trocas).
@@ -101,6 +101,8 @@ Depois que as cartas chegarem, faça as insígnias na própria Steam.
 
 ## Atualizar
 
+A engrenagem mostra a versão instalada e avisa quando existe uma mais nova.
+
 Abra de novo o [link de instalação](https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js), confirme a atualização no Tampermonkey e recarregue a página da Steam.
 
 **Quem usava o Steam Badge Set Counter:** o nome mudou na versão 5.0.0, e o Tampermonkey trata este como um script novo. Instale-o pelos passos acima e apague o antigo. Os links de "Meus bots" precisam ser colados de novo.
@@ -113,6 +115,7 @@ Abra de novo o [link de instalação](https://raw.githubusercontent.com/gabrielh
 - **Privacidade:** o script não pede senha nem chave da Steam. A lista pública de bots vem de `asf.justarchi.net`, consultada sem os seus cookies.
 - **Mudanças na Steam:** o script usa consultas internas do site, que podem mudar sem aviso.
 - **Idioma:** o painel abre em português se a Steam ou o navegador estiver em português, e em inglês nos demais casos. Dá para trocar na engrenagem.
+- **Atualizações:** ao abrir as configurações, o script consulta a versão publicada no GitHub, sem enviar dados da sua conta.
 - **Outras extensões:** ele funciona sozinho e não depende de nenhuma.
 
 ## Para desenvolver

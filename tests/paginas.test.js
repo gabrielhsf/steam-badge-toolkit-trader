@@ -59,7 +59,7 @@ test('nome com </script> não quebra a página de exportação', () =>
   assert.ok(!s.scriptJson('</script>').includes('</')));
 
 // Roda o script inteiro numa página simulada, com a Steam falsa.
-async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null } = {}) {
+async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '' } = {}) {
   const html = `<div id="global_actions"><a class="user_avatar" href="https://steamcommunity.com/id/eu/"></a></div><a id="header_wallet_balance">R$ 1,03</a>
     <div class="profile_xp_block"><span class="friendPlayerLevelNum">76</span><span class="profile_xp_block_xp">XP ${xp}</span></div>
     <div class="profile_badges_header"></div>${row(10, 'Pronto', 2, 2)}${row(20, 'Barato', 1, 2)}${trade ? row(40, 'Repetidas', 1, 2) : ''}
@@ -82,6 +82,7 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
       rgCards: [{ title: 'R', owned: 3, markethash: '40-R', imgurl: '' }, { title: 'S', owned: 0, markethash: '40-S', imgurl: '' }] } }));
     if (url.pathname.includes('/ajaxgetbadgeinfo/')) return ok('{"eresult":15}');
     if (url.pathname.startsWith('/profiles/76561198000000001/gamecards/40/')) return ok(page({ level: 0, cards: [['R', 9], ['S', 1]] }));
+    if (url.searchParams.get('xml')) return ok(url.pathname.startsWith('/id/alguem/') ? '<profile><steamID64>76561198000000001</steamID64><steamID><![CDATA[Bom <b>]]></steamID></profile>' : '<response><error>x</error></response>');
     if (url.pathname.startsWith('/profiles/')) return ok('<body class="private_profile"></body>');
     if (rateLimit) return { ok: false, status: 429, text: async () => '' };
     if (url.searchParams.get('q') === 'Search') {
@@ -104,7 +105,7 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
   w.open = (u) => opened.push(u);
   w.GM_setValue = (k, v) => (store[k] = JSON.parse(JSON.stringify(v)));
   w.GM_getValue = (k) => store[k];
-  w.GM_xmlhttpRequest = (o) => { a_req.push(o); o.onload({ status: 200, responseText: JSON.stringify({ Success: true, Result: [
+  w.GM_xmlhttpRequest = (o) => { a_req.push(o); if (o.url.includes('githubusercontent')) return o.onload({ status: latest ? 200 : 500, responseText: `// @version      ${latest}` }); o.onload({ status: 200, responseText: JSON.stringify({ Success: true, Result: [
     { SteamIDText: '76561198000000002', TradeToken: 'x', Nickname: 'Fechado', MatchEverything: true, MatchableTypes: [5], TotalItemsCount: 9 },
     { SteamIDText: '76561198000000001', TradeToken: 'y', Nickname: 'Bom <b>', MatchEverything: true, MatchableTypes: [5], TotalItemsCount: 5 },
     { SteamIDText: '76561198000000003', TradeToken: 'z', Nickname: 'SemCartas', MatchEverything: true, MatchableTypes: [3], TotalItemsCount: 50 }] }) }); };
@@ -329,7 +330,7 @@ test('configurações: valor, bots ignorados e meus bots', async () => {
   assert.equal(a.d.querySelector('[data-offer]'), null);
   assert.match(a.text(), /Nenhuma troca encontrada/);
   a.click('[data-act=settings]');
-  a.click('[data-act=unignore]');
+  a.click('[data-release]');
   assert.equal(a.store.sbc_ignored_bots.length, 0);
   a.pick('.sbc-settings textarea', 'https://steamcommunity.com/tradeoffer/new/?partner=39734273&token=abc');
   a.click('[data-act=savebots]');
@@ -347,7 +348,7 @@ test('configurações abrem em janela, fecham e guardam o rascunho', async () =>
   assert.equal(box().open, false);
   a.click('[data-act=settings]');
   assert.equal(box().open, true);
-  assert.match(box().textContent, /Configurações.*clique em "ignorar bot"/s);
+  assert.match(box().textContent, /Configurações.*Clique em "ignorar bot"/s);
   box().querySelector('textarea').value = 'rascunho';
   a.click('[data-act=close]');
   assert.equal(box().open, false);
@@ -355,4 +356,48 @@ test('configurações abrem em janela, fecham e guardam o rascunho', async () =>
   assert.equal(box().querySelector('textarea').value, 'rascunho');
   box().dispatchEvent(new a.w.Event('pointerdown', { bubbles: true }));
   assert.equal(box().open, false, 'clique fora fecha');
+});
+
+test('ignorar: pelo botão, por link e liberando um por um', async () => {
+  const a = await app({ trade: true, saved: { sbc_tab: 'trades' } });
+  const search = async () => { a.click('[data-act=trades]'); await settle(); };
+  await search();
+  a.click('[data-ignore]');
+  assert.equal(a.d.querySelector('[data-offer]'), null);
+  assert.deepEqual(JSON.parse(JSON.stringify(a.store.sbc_ignored_bots)), [{ id: '76561198000000001', name: 'Bom <b>' }]);
+  a.click('[data-act=settings]');
+  assert.equal(a.d.querySelector('.sbc-ignored a').textContent, 'Bom <b>');
+  a.click('[data-release]');
+  assert.equal(a.store.sbc_ignored_bots.length, 0);
+  await search();
+  assert.ok(a.d.querySelector('[data-offer]'), 'liberado volta a aparecer');
+  a.d.querySelector('[data-field=ignored]').value = 'https://steamcommunity.com/id/alguem/\nhttps://steamcommunity.com/id/ninguem\nlixo';
+  a.click('[data-act=addignored]');
+  await settle();
+  assert.equal(a.store.sbc_ignored_bots[0].id, '76561198000000001');
+  assert.equal(a.d.querySelector('[data-offer]'), null, 'troca da pessoa ignorada sai da lista');
+  assert.equal(a.d.querySelector('[data-field=ignored]').value, 'lixo\nninguem');
+  assert.match(a.d.querySelector('dialog').textContent, /Ignorados: 1\. Não reconhecidos: 2/);
+});
+
+test('versão: avisa quando há uma mais nova e só consulta ao abrir a janela', async () => {
+  const look = async (latest) => {
+    const a = await app({ latest });
+    assert.equal(a.req.length, 0);
+    a.click('[data-act=settings]');
+    await settle(20);
+    assert.equal(a.req[0].anonymous, true);
+    return a;
+  };
+  const current = require('../package.json').version;
+  const old = await look('99.0.0');
+  assert.match(old.d.querySelector('.sbc-version').textContent, new RegExp(`Versão ${current}\\. Versão 99\\.0\\.0 disponível`));
+  assert.match(old.d.querySelector('.sbc-version a').href, /steam-badge-toolkit-trader\.user\.js$/);
+  const same = await look(current);
+  assert.match(same.d.querySelector('.sbc-version').textContent, /mais recente/);
+  same.click('[data-act=close]');
+  same.click('[data-act=settings]');
+  assert.equal(same.req.length, 1, 'usa a resposta guardada');
+  assert.match((await look('')).d.querySelector('.sbc-version').textContent, /Não foi possível/);
+  assert.deepEqual([s.isNewer('5.10.0', '5.9.9'), s.isNewer('5.4', '5.4.0'), s.isNewer('5.3.9', '5.4.0')], [true, false, false]);
 });

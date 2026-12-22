@@ -7,10 +7,11 @@ const { execFileSync } = require('node:child_process');
 
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SCRIPT = fs.readFileSync(path.join(__dirname, '../../steam-badge-toolkit-trader.user.js'), 'utf8');
+const VERSION = require('../../package.json').version;
 const WIDTH = 980;
 
 // Roda dentro da página simulada.
-function fake(lang, shot) {
+function fake(lang, shot, version) {
   const pt = lang === 'pt';
   const colors = ['#3b82a0', '#7a5ea8', '#a8683b', '#4f8a5b', '#a04a5e', '#8a7f3b'];
   const img = (g, i) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 40"><rect width="34" height="40" fill="${colors[(g + i) % 6]}"/><circle cx="17" cy="16" r="8" fill="#fff" opacity=".25"/><text x="17" y="21" font-family="Arial" font-size="13" fill="#fff" text-anchor="middle">${i + 1}</text></svg>`)}`;
@@ -24,7 +25,7 @@ function fake(lang, shot) {
   const store = { sbc_lang: lang, sbc_tab: shot === 'nivel' ? 'level' : 'trades' };
   window.GM_getValue = (k) => store[k];
   window.GM_setValue = (k, v) => { store[k] = v; };
-  window.GM_xmlhttpRequest = (o) => o.onload({ status: 200, responseText: JSON.stringify({ Result: Object.keys(bots).map((id, i) => (
+  window.GM_xmlhttpRequest = (o) => o.onload(o.url.includes('githubusercontent') ? { status: 200, responseText: `// @version ${version}` } : { status: 200, responseText: JSON.stringify({ Result: Object.keys(bots).map((id, i) => (
     { SteamIDText: id, TradeToken: 'x', Nickname: `${pt ? 'Bot de exemplo' : 'Example bot'} ${i + 1}`, MatchEverything: true, MatchableTypes: [5], TotalInventoryCount: 50000, TotalItemsCount: 9 - i })) }) });
   window.fetch = async (u) => {
     const url = new URL(u);
@@ -70,7 +71,7 @@ for (const lang of ['pt', 'en'])
     const page = path.join(dir, `${lang}-${shot}.html`);
     const safe = SCRIPT.replace(/<\/script/g, '<\\/script').replace(/<!--/g, '<\\!--');
     fs.writeFileSync(page, `<!DOCTYPE html><html lang="${lang}"><meta charset="utf-8"><style>html{background:#1b2838}body{margin:0;padding:1px 16px;font-family:Arial,sans-serif}</style><body></body>
-      <script>(${fake})('${lang}','${shot}')</script><script>${safe}</script></html>`);
+      <script>(${fake})('${lang}','${shot}','${VERSION}')</script><script>${safe}</script></html>`);
     const chrome = (...args) => execFileSync(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${dir}/perfil`,
       '--virtual-time-budget=60000', '--force-device-scale-factor=2', ...args, `file://${page}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000, maxBuffer: 1e8 });
     const height = chrome('--dump-dom', `--window-size=${WIDTH},900`).match(/<title>altura:(\d+)/)?.[1];

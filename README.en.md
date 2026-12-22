@@ -81,7 +81,7 @@ Click the gear at the top of the panel. The options open in a window; close it w
 - **Bots per search:** 25, 50 or 100. With more bots the search takes longer, and Steam may limit the requests.
 - **Hide trades where I give cards worth more.**
 - **My bots:** your own list of bots or people you prefer to trade cards with. Paste the trade link of each one, one per line. The search starts with them, then moves on to the public ASF STM list.
-- **Ignored bots:** they are left out of the next searches. To ignore a bot, click **ignore bot** next to a trade that was found. To undo it, click **Check them all again**.
+- **Ignored bots:** they are left out of the next searches, even if they are in My bots. Click **ignore bot** next to a trade that was found, or paste a profile link, a trade link or a SteamID64 in the window, one per line. To undo it, click **stop ignoring**.
 
 ### Buy what is missing
 1. Click **Open purchase on Steam**, or **Buy the rest on Steam** if there are trades.
@@ -103,6 +103,8 @@ Once the cards arrive, craft the badges on Steam.
 
 ## Update
 
+The settings window shows the installed version and tells you when there is a newer one.
+
 Open the [install link](https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js) again, confirm the update in Tampermonkey and reload the Steam page.
 
 **If you used Steam Badge Set Counter:** the name changed in version 5.0.0, and Tampermonkey treats this as a new script. Install it with the steps above and delete the old one. You need to paste your **My bots** links again.
@@ -114,6 +116,7 @@ Open the [install link](https://raw.githubusercontent.com/gabrielhsf/steam-badge
 - **Games checked:** 25 at a time, starting with those missing the fewest cards. Click **Check more** to widen the search.
 - **Privacy:** the script never asks for your password or Steam API key. The public bot list comes from `asf.justarchi.net`, requested without your cookies.
 - **Changes on Steam:** the script uses internal requests of the site, which can change without notice.
+- **Updates:** when you open the settings, the script checks the version published on GitHub, without sending any account data.
 - **Other extensions:** it works on its own and needs none of them.
 
 ## Development
