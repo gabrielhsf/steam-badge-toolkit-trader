@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.18.0
+// @version      5.18.1
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.18.0';
+  const VERSION = '5.18.1';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -228,6 +228,9 @@
 
   const losesValue = (w) => w.give.value > 0 && w.get.value > 0 && w.give.value > w.get.value;
 
+  // Custo do set mais caro do plano: é ele que sai se aparecer um mais barato.
+  const worstSet = (plan) => plan.lastSet ?? Math.max(0, ...plan.picks.map((p) => p.cost));
+
   // Uma insígnia em que faltam `missing` cartas ainda pode entrar no plano? Só se, com todas
   // no preço mais baixo já visto (com folga de 20%), custar menos que o pior jogo escolhido.
   // `ref` é o custo pela lista de referência, quando existe. Com parte das cartas em mãos a folga
@@ -235,7 +238,7 @@
   function canBeat(missing, cheapest, plan, ref = null) {
     if (plan.missingSets > 0 || !(cheapest > 0)) return true;
     const least = Math.max(missing * cheapest * 0.8, ref ? ref.cost * (ref.whole ? 0.8 : 0.6) : 0);
-    return least < Math.max(0, ...plan.picks.map((p) => p.cost));
+    return least < worstSet(plan);
   }
 
   // Menor custo possível para as `missing` cartas que faltam: as mais baratas do jogo.
@@ -549,6 +552,7 @@
       .filter((b) => !excluded.has(b.id) && b.cards.length)
       .map((badge) => ({ badge, sets: 0, cost: 0 }));
     let remaining = needed - usedReady;
+    let lastSet = 0; // o custo por set só cresce, então o último escolhido é o mais caro
 
     while (remaining > 0) {
       let best = null;
@@ -562,6 +566,7 @@
       if (!best) break;
       best.s.sets += 1;
       best.s.cost = best.cost;
+      lastSet = best.extra;
       remaining -= 1;
     }
 
@@ -582,6 +587,7 @@
       picks,
       total: picks.reduce((sum, p) => sum + p.cost, 0),
       missingSets: remaining,
+      lastSet,
     };
   }
 
@@ -2062,7 +2068,7 @@
         const cost = set && gameSetPrice(r.id, set[0]);
         return cost ? [{ usd: set[1], cost }] : [];
       }));
-      const worst = Math.max(0, ...now.picks.map((p) => p.cost));
+      const worst = worstSet(now);
       return rest.filter((r) => {
         const floor = floorOf(r);
         if (floor === Infinity) return false;

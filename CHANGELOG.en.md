@@ -4,6 +4,9 @@
 
 What changed for people using the script, newest version first. The versions on this list came out on December 22, 2026.
 
+## 5.18.1
+- Fewer reads when working out several levels at once.
+
 ## 5.18.0
 - Faster search when the page opens: prices come first, and only the badges that could still be cheaper are read.
 - Cards with no listing are no longer checked one by one.
