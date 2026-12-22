@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.11.0
+// @version      5.11.1
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.11.0';
+  const VERSION = '5.11.1';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const UPDATE_TTL_MS = 60 * 60 * 1000;
   const LANG_KEY = 'sbc_lang';
@@ -1695,7 +1695,7 @@
   const BOT_STEPS = [BOTS_STEP, 50, 100];
   const botStep = () => (BOT_STEPS.includes(GM_getValue('sbc_bot_step')) ? GM_getValue('sbc_bot_step') : BOTS_STEP);
   const segHtml = (name, legend, options, off = '') => `<fieldset><legend>${legend}</legend><div class="sbc-seg">${options
-    .map(([value, current, text]) => `<label><input type="radio" name="${name}" value="${value}" ${current ? 'checked' : ''} ${off}><span>${text}</span></label>`)
+    .map(([value, current, text, hint]) => `<label${hint ? ` title="${escapeHtml(hint)}"` : ''}><input type="radio" name="${name}" value="${value}" ${current ? 'checked' : ''} ${off}><span>${text}</span></label>`)
     .join('')}</div></fieldset>`;
 
   function createPanel({ rows, details, extras, maxed = [] }) {
@@ -2749,7 +2749,7 @@
           <div class="sbc-stat"><span>${L('A completar', 'To complete')}</span><strong>${toBuy} ${toBuy === 1 ? 'set' : 'sets'}</strong></div>
         </div>
         <div class="sbc-controls">
-          ${seg('sbc_mode', L('Como comprar', 'How to buy'), [['now', st.mode === 'now', L('Pelo menor preço', 'Lowest price')], ['order', st.mode === 'order', L('Criar ordem', 'Place an order')]])}
+          ${seg('sbc_mode', L('Como comprar', 'How to buy'), [['now', st.mode === 'now', L('Pelo menor preço', 'Lowest price'), L('Compra na hora, pelo menor preço à venda agora no mercado da Steam.', 'Buys right away, at the lowest price now listed on the Steam market.')], ['order', st.mode === 'order', L('Criar ordem', 'Place an order'), L('Oferece um centavo a mais que a maior ordem de compra atual, sem passar do menor preço à venda. Costuma sair mais barato, mas depende de alguém vender.', 'Offers 0.01 more than the highest current buy order, never above the lowest listing. Usually cheaper, but someone has to sell to you.')]])}
           <label class="sbc-check"><input type="checkbox" name="sbc_ready" ${st.useReady ? 'checked' : ''} ${off || (readyTotal ? '' : 'disabled')}> ${L('Usar meus sets prontos', 'Use my complete sets')} (${readyTotal})</label>
           <span class="sbc-busy sbc-muted">${st.hidden ? '' : escapeHtml(st.busy)}</span>
           ${st.hidden ? `<button class="sbc-calc" data-act="reveal">${L(`Ver preços para o nível ${st.target}`, `See prices for level ${st.target}`)}</button>`
