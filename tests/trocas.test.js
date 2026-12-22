@@ -171,3 +171,11 @@ test('perfis para ignorar: perfil, troca, número e apelido', () => {
   const r = s.parseProfiles(`https://steamcommunity.com/profiles/${id}/ https://steamcommunity.com/tradeoffer/new/?partner=39734273&token=y\n${id}\nhttps://steamcommunity.com/id/Fulano-1/badges 123`);
   assert.deepEqual(r, { ids: [id, id, id], vanity: ['Fulano-1'], invalid: ['123'] });
 });
+
+test('análise: só para quando o resto não tem como ser mais barato', () => {
+  const plan = { missingSets: 0, picks: [{ cost: 40 }, { cost: 85 }] };
+  assert.equal(s.canBeat(6, 15, plan), true); // 72 < 85
+  assert.equal(s.canBeat(8, 15, plan), false); // 96
+  assert.equal(s.canBeat(8, 15, { ...plan, missingSets: 1 }), true);
+  assert.equal(s.canBeat(8, 0, plan), true);
+});

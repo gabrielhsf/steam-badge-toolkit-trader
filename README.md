@@ -88,6 +88,14 @@ Clique na engrenagem, no alto do painel. As opções abrem em uma janela, e voc�
 
 Depois que as cartas chegarem, faça as insígnias na própria Steam.
 
+### Exportar o relatório
+Clique em **Exportar relatório**, no alto do painel. O relatório abre em outra aba e mostra:
+
+- **Sets completos:** quantos você tem de cada jogo e as cartas que sobram.
+- **Insígnias parciais:** quais cartas faltam em cada uma. As que você ainda não tem nenhuma carta ficam de fora.
+
+Dá para baixar em planilha (.csv), texto (.txt) ou .md, ou copiar como texto. Na primeira vez, o script lê as cartas de cada insígnia, e o botão mostra o andamento. Se o navegador não abrir a aba, clique em **Abrir relatório**.
+
 ## Se algo não funcionar
 
 | O que aconteceu | O que fazer |
@@ -110,8 +118,8 @@ Abra de novo o [link de instalação](https://raw.githubusercontent.com/gabrielh
 ## Bom saber
 
 - **Risco:** o contrato da Steam proíbe scripts e automação. O script não confirma nada por você, mas o risco para a conta não é zero.
-- **Preços:** "cerca de" indica preço estimado. O total e a compra usam sempre o preço confirmado.
-- **Jogos analisados:** 25 por vez, começando pelos que faltam menos cartas. Clique em "Analisar mais" para ampliar.
+- **Preços:** valem no momento do cálculo e podem mudar até a compra. "Cerca de" indica preço estimado, em "Criar ordem". Confira os valores na página da Steam antes de comprar.
+- **Jogos analisados:** todas as insígnias incompletas são consideradas, começando pelas que faltam menos cartas. A análise para quando, nas restantes, faltam tantas cartas que não devem sair mais baratas.
 - **Privacidade:** o script não pede senha nem chave da Steam. A lista pública de bots vem de `asf.justarchi.net`, consultada sem os seus cookies.
 - **Mudanças na Steam:** o script usa consultas internas do site, que podem mudar sem aviso.
 - **Idioma:** o painel abre em português se a Steam ou o navegador estiver em português, e em inglês nos demais casos. Dá para trocar na engrenagem.

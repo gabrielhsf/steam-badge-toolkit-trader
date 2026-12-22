@@ -59,10 +59,10 @@ test('nome com </script> não quebra a página de exportação', () =>
   assert.ok(!s.scriptJson('</script>').includes('</')));
 
 // Roda o script inteiro numa página simulada, com a Steam falsa.
-async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '' } = {}) {
+async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {} } = {}) {
   const html = `<div id="global_actions"><a class="user_avatar" href="https://steamcommunity.com/id/eu/"></a></div><a id="header_wallet_balance">R$ 1,03</a>
     <div class="profile_xp_block"><span class="friendPlayerLevelNum">76</span><span class="profile_xp_block_xp">XP ${xp}</span></div>
-    <div class="profile_badges_header"></div>${row(10, 'Pronto', 2, 2)}${row(20, 'Barato', 1, 2)}${trade ? row(40, 'Repetidas', 1, 2) : ''}
+    <div class="profile_badges_header"></div>${row(10, 'Pronto', 2, 2)}${row(20, 'Barato', 1, 2)}${trade ? row(40, 'Repetidas', 1, 2) : ''}${many}
     <div class="profile_paging"><span class="page_current">1</span><a class="pagelink">2</a></div>`;
   const dom = new JSDOM(html, { url: 'https://steamcommunity.com/id/eu/badges/', runScripts: 'outside-only' });
   const w = dom.window;
@@ -77,6 +77,8 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
     if (url.pathname.endsWith('/badges/')) return ok(row(30, 'Caro', 0, 1));
     if (url.pathname.includes('/gamecards/10/')) return ok(page({ level: 0, craft: true, cards: [['A', 1], ['B', 1]] }));
     if (url.pathname.includes('/gamecards/20/')) return ok(page({ level: 4, cards: [['C', 1], ['D', 0]], links: ['20-D'] }));
+    const big = url.pathname.match(/\/gamecards\/(1\d\d)\//)?.[1];
+    if (big) return ok(page({ level: 0, cards: [['X', big < 130 ? 1 : 0], ['Y', 0]], links: [`${big}-X`, `${big}-Y`] }));
     if (url.pathname.includes('/gamecards/30/')) return ok(page({ level: 0, cards: [['E', 0]], links: ['30-E'] }));
     if (url.pathname.endsWith('/ajaxgetbadgeinfo/40')) return ok(JSON.stringify({ eresult: 1, badgedata: { level: 0, bMaxed: false,
       rgCards: [{ title: 'R', owned: 3, markethash: '40-R', imgurl: '' }, { title: 'S', owned: 0, markethash: '40-S', imgurl: '' }] } }));
@@ -99,7 +101,7 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
       return ok(JSON.stringify({ data: { market_fee_app: Number(hash.split('-')[0]), tags: [
         { category: 'item_class', internal_name: cls }, { category: 'cardborder', internal_name: 'cardborder_0' }] } }));
     }
-    const p = { '20-D': 25, '30-E': 90 }[hash] || 40;
+    const p = book[hash] || { '20-D': 25, '30-E': 90 }[hash] || 40;
     return ok(JSON.stringify({ data: { success: true, data: { rgCompactSellOrders: [p, 50], rgCompactBuyOrders: [p - 2, 5], eCurrency: 7 } } }));
   };
   w.open = (u) => opened.push(u);
@@ -121,13 +123,13 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
   const pick = (sel, value) => { const el = d.querySelector(sel); if (value !== undefined) el.value = value; else el.checked = true; el.dispatchEvent(new w.Event('change', { bubbles: true })); };
   const click = (sel) => d.querySelector(sel).click();
   const calc = async () => { click('[data-act=calc]'); await until(() => !d.querySelector('[data-act=calc]').disabled); };
-  return { w, d, req: a_req, calls, opened, store, text, pick, click, calc };
+  return { w, d, until, req: a_req, calls, opened, store, text, pick, click, calc };
 }
 
 test('painel: usa o set pronto e compra só o mais barato', async () => {
   const a = await app();
   assert.match(a.text(), /161 XP 2 sets/);
-  assert.ok(a.d.querySelector('#sbc_panel #sbc_counter_badge'), 'botão de sets fica no painel');
+  assert.ok(a.d.querySelector('#sbc_panel #sbc_counter_badge'), 'botão do relatório fica no painel');
   assert.equal(a.calls.filter((u) => u.includes('/market/')).length, 0, 'não consulta preço sem pedido');
   await a.calc();
   assert.match(a.text(), /prontos usados: 1 de 1.*novos a completar: 1/);
@@ -231,26 +233,34 @@ test('proposta na Steam: carrega só as cartas da troca e nunca envia', async ()
   assert.match((await run(make(), () => inv([]), 'outro')).error, /venceu/);
 });
 
-test('preços: um jogo por consulta e confirmação só do que entra no plano', async () => {
+test('preços: 1 unidade usa a menor venda da busca, sem outra consulta', async () => {
   const books = (a) => a.calls.filter((u) => u.includes('/orderbook')).map((u) => JSON.parse(new URL(u).searchParams.get('qp'))[1]);
   const a = await app({ search: { '10-A (Trading Card)': 45, '10-B (Trading Card)': 45, '20-D': 20, '30-E': 95 } });
   await a.calc();
   await new Promise((r) => setTimeout(r, 50));
-  assert.match(a.text(), /Barato.*Total: R\$ 0,25/, 'vale o preço confirmado, não o estimado');
-  assert.deepEqual(books(a), ['20-D']);
-  assert.match([...a.d.querySelectorAll('.sbc-chip')].map((c) => c.textContent).join('|'), /cerca de R\$ 0,90/);
-  // Remover o jogo traz outro ao plano, que é confirmado antes de aparecer.
+  assert.match(a.text(), /Barato.*Total: R\$ 0,20/);
+  assert.deepEqual(books(a), []);
+  a.click('[data-open]');
+  assert.match(a.text(), /menor venda R\$ 0,20/);
+  assert.doesNotMatch(a.text(), /maior ordem/, 'não afirma o que não consultou');
+  assert.match([...a.d.querySelectorAll('.sbc-chip')].map((c) => c.textContent).join('|'), /mais um por R\$ 0,90/);
+  // Para criar ordem, confirma antes de mostrar.
+  a.pick('input[name=sbc_mode][value="order"]');
+  await new Promise((r) => setTimeout(r, 80));
+  assert.ok(books(a).includes('20-D'));
+  assert.match(a.text(), /Total: R\$ 0,24/);
+  a.pick('input[name=sbc_mode][value="now"]');
   a.click('[data-exclude]');
   await new Promise((r) => setTimeout(r, 80));
-  assert.ok(books(a).length > 1);
   assert.match(a.text(), /Total: R\$ 0,(80|90)/);
 });
 
 test('preços: jogo que ficou mais caro na confirmação é trocado por outro', async () => {
   const a = await app({ search: { '10-A (Trading Card)': 45, '10-B (Trading Card)': 45, '20-D': 95, '30-E': 5 } });
+  a.pick('input[name=sbc_mode][value="order"]');
   await a.calc();
   await new Promise((r) => setTimeout(r, 80));
-  assert.match(a.text(), /Total: R\$ 0,80/);
+  assert.match(a.text(), /Pronto.*Total: R\$ 0,78/);
 });
 
 test('idioma: segue Steam ou navegador, e a escolha manda', () => {
@@ -285,7 +295,7 @@ test('painel em inglês não deixa texto em português e troca na hora', async (
   a.click('[data-act=settings]');
   a.pick('input[name=sbc_lang][value=pt]');
   assert.match(a.text(), /Próximo nível.*Trocas com bots/);
-  assert.match(a.d.querySelector('#sbc_counter_badge').textContent, /completo/);
+  assert.match(a.d.querySelector('#sbc_counter_badge').textContent, /Exportar relatório/);
   assert.equal(a.store.sbc_lang, 'pt');
 });
 
@@ -400,4 +410,53 @@ test('versão: avisa quando há uma mais nova e só consulta ao abrir a janela',
   assert.equal(same.req.length, 1, 'usa a resposta guardada');
   assert.match((await look('')).d.querySelector('.sbc-version').textContent, /Não foi possível/);
   assert.deepEqual([s.isNewer('5.10.0', '5.9.9'), s.isNewer('5.4', '5.4.0'), s.isNewer('5.3.9', '5.4.0')], [true, false, false]);
+});
+
+test('análise: continua sozinha quando o preço confirmado encarece o plano', async () => {
+  // Os 25 primeiros, em que falta 1 carta, parecem baratos, mas a confirmação mostra 0,90. No 26º, em que faltam 2, sai por 0,38.
+  const ids = Array.from({ length: 23 }, (_, i) => 100 + i);
+  const search = { '20-D': 95, '30-E': 95, '130-X': 20, '130-Y': 20 };
+  const book = { '20-D': 95, '30-E': 95, '130-X': 20, '130-Y': 20 };
+  ids.forEach((id) => { search[`${id}-Y`] = 20; book[`${id}-Y`] = 90; });
+  const many = ids.map((id) => row(id, `Jogo ${id}`, 1, 2)).join('') + row(130, 'Escondido', 0, 2);
+  const a = await app({ many, search, book });
+  a.pick('input[name=sbc_mode][value="order"]');
+  await a.calc();
+  assert.match(a.text(), /Escondido/);
+  assert.match(a.text(), /Total: R\$ 0,38/);
+  assert.doesNotMatch(a.text(), /A análise parou/);
+});
+
+test('relatório: completos e parciais, em página, texto e planilha', async () => {
+  const a = await app({ trade: true });
+  await a.until(() => /Exportar/.test(a.d.querySelector('#sbc_counter_badge').textContent));
+  assert.doesNotMatch(a.d.querySelector('.sbc-head').textContent, /completo/, 'a contagem fica só no painel');
+  let html = '';
+  a.w.URL.createObjectURL = (b) => { html = b.html; return 'blob:x'; };
+  a.w.Blob = class { constructor(p) { this.html = p[0]; } };
+  a.click('#sbc_counter_badge button');
+  await a.until(() => a.opened.length);
+  assert.match(a.d.querySelector('#sbc_counter_badge').textContent, /Exportar relatório/);
+
+  const out = new JSDOM(html, { runScripts: 'dangerously' }).window;
+  const lists = [...out.document.querySelectorAll('.list')].map((l) => l.textContent.replace(/\s+/g, ' '));
+  assert.match(lists[0], /Pronto.*1 set/);
+  assert.match(lists[1], /Barato.*D.*falta 1 carta.*Repetidas.*S.*falta 1 carta/);
+  assert.doesNotMatch(lists.join(), /Caro/, 'sem nenhuma carta, fica de fora');
+  out.document.querySelectorAll('.list')[1].querySelector('.clickable').click();
+  assert.match(out.document.querySelector('#modalBody').textContent.replace(/\s+/g, ' '), /0 set completo.*Falta 1 carta para completar o próximo set \(1°\)/);
+});
+test('relatório: texto e planilha tratam falha de leitura e nome que parece fórmula', () => {
+  const cards = [{ name: '=1+1', qty: 0, neededForNext: 1, surplus: 0 }, { name: 'B "x"', qty: 2, neededForNext: 0, surplus: 2 }];
+  const rows = [{ id: '1', name: 'Um', pageUrl: 'u1', owned: 1, missing: 1 }, { id: '2', name: 'Dois', pageUrl: 'u2', owned: 1, missing: 4 }, { id: '3', name: 'Zero', pageUrl: 'u3', owned: 0, missing: 5 }];
+  const report = s.reportItems(rows, new Map([['1', { name: 'Um', pageUrl: 'u1', sets: 0, cards }]]));
+  assert.deepEqual([report.complete.length, report.partial.map((d) => [d.name, d.missing])], [0, [['Um', 1], ['Dois', 4]]]);
+  const text = s.reportText(report, 'eu', 'hoje');
+  assert.match(text, /1\. Um: .*1.* \(=1\+1\)/);
+  assert.match(text, /2\. Dois: .*4/);
+  const csv = s.reportCsv(report);
+  assert.ok(csv.startsWith('\ufeff'));
+  assert.match(csv, /"'=1\+1"/);
+  assert.match(csv, /"B ""x"""/);
+  assert.equal(csv.split('\r\n').length, 4);
 });

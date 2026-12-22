@@ -90,6 +90,14 @@ Click the gear at the top of the panel. The options open in a window; close it w
 
 Once the cards arrive, craft the badges on Steam.
 
+### Export the report
+Click **Export report** at the top of the panel. The report opens in a new tab and shows:
+
+- **Complete sets:** how many you have for each game and which cards are spare.
+- **Partial badges:** which cards are missing from each one. Badges with no cards at all are left out.
+
+You can download it as a spreadsheet (.csv), text (.txt) or .md, or copy it as text. The first time, the script reads the cards of each badge, and the button shows the progress. If the browser does not open the tab, click **Open report**.
+
 ## Troubleshooting
 
 | What happened | What to do |
@@ -112,8 +120,8 @@ Open the [install link](https://raw.githubusercontent.com/gabrielhsf/steam-badge
 ## Good to know
 
 - **Risk:** Steam's agreement forbids scripts and automation. The script confirms nothing for you, but the risk to your account is not zero.
-- **Prices:** "about" marks an estimate. The total and the purchase always use the confirmed price.
-- **Games checked:** 25 at a time, starting with those missing the fewest cards. Click **Check more** to widen the search.
+- **Prices:** they are the ones at the time of the calculation and may change before you buy. "About" means an estimated price, in "Place an order". Check the values on the Steam page before buying.
+- **Games checked:** all incomplete badges are considered, starting with those missing the fewest cards. The check stops when the remaining ones are missing so many cards that they should not be cheaper.
 - **Privacy:** the script never asks for your password or Steam API key. The public bot list comes from `asf.justarchi.net`, requested without your cookies.
 - **Changes on Steam:** the script uses internal requests of the site, which can change without notice.
 - **Updates:** when you open the settings, the script checks the version published on GitHub, without sending any account data.
