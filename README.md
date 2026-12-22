@@ -111,3 +111,7 @@ O projeto reúne três frentes:
 1. **Steam Badge Set Counter,** a versão original deste script, que contava os sets completos.
 2. **steam-trade,** os scripts de troca do mesmo autor. De lá vieram a leitura de inventários grandes em partes, com espera e retomada, e a lista de bots próprios.
 3. **ASF STM,** de Rudokhvist (Apache-2.0), que tem partes do STM-UserScript, de Tithen-Firion (MIT). De lá veio a ideia de trocar repetidas com os bots da lista pública do ASF. O código daqui é próprio.
+
+## Licença
+
+[MIT](LICENSE). Você pode usar, modificar e redistribuir, desde que mantenha o aviso de autoria.

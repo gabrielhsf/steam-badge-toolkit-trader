@@ -112,3 +112,7 @@ The project brings three pieces together:
 1. **Steam Badge Set Counter,** the original version of this script, which counted complete sets.
 2. **steam-trade,** trading scripts by the same author. They contributed reading large inventories in parts, with waiting and resuming, and the list of your own bots.
 3. **ASF STM,** by Rudokhvist (Apache-2.0), which includes parts of STM-UserScript by Tithen-Firion (MIT). It inspired trading duplicates with the bots on ASF's public list. The code here is our own.
+
+## License
+
+[MIT](LICENSE). You may use, modify and redistribute it, as long as you keep the copyright notice.
