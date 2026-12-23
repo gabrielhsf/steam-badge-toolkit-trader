@@ -4,7 +4,7 @@
 
 Script para a página de insígnias da Steam. Ele mostra quanto falta para o nível que você quer e o caminho mais barato para chegar lá: usar os sets que você já tem, trocar cartas repetidas com bots ou comprar as que faltam. Também ajuda a vender as que sobram. Se você não liga para o nível, use só a aba de trocas.
 
-**O script nunca compra, vende nem envia trocas sozinho.** Ele prepara tudo, e você confere e confirma na página da Steam.
+**O script nunca compra, vende nem envia trocas sozinho.** Ele prepara tudo, e você confere e confirma na página da Steam. A única ação feita pelo próprio painel é criar insígnias, e só depois que você confirma a lista.
 
 ## O que ele faz
 
@@ -48,16 +48,18 @@ Se a tela não abrir, clique no ícone do Tampermonkey, escolha **Criar um novo 
 2. O cálculo completa só sets novos. Para aproveitar os sets que você já tem, marque a caixinha **Usar meus sets prontos**.
 3. Em "Como comprar", escolha:
    - **Comprar agora:** compra na hora, pelo menor valor à venda.
-   - **Fazer oferta:** cria uma ordem de compra R$ 0,01 acima da maior atual. Costuma sair mais barato, mas depende de alguém vender. O valor pode ser mudado em "ver preços".
+   - **Fazer oferta:** cria uma ordem de compra R$ 0,01 acima da maior atual. Costuma sair mais barato, mas depende de alguém vender. A oferta fica aberta no Mercado até ser atendida ou você cancelar. Uma ordem isolada, bem acima das outras, não entra na conta. O valor pode ser mudado em "ver preços".
 4. Clique em **Ver preços**. O mesmo botão passa a dizer **Comprar cartas**, com o valor. Para consultar a Steam de novo, clique em **atualizar preços**, ao lado do total.
 
 Ao abrir a página, o painel busca os preços do próximo nível em segundo plano, sem mudar a tela. Clique em **Ver preços** quando quiser ver o valor e as cartas. Se a busca ainda não tiver acabado, ele mostra o que já achou e continua atrás de opções mais baratas: o botão fica com um indicador girando e o valor aparece como "até R$ ...", porque ainda pode cair. Você pode mudar o nível ou trocar de aba sem esperar. Para buscar só quando pedir, desligue a opção na engrenagem.
 
 Com a caixinha marcada, se os sets prontos já bastarem, o painel avisa que não é preciso comprar nada.
 
+**Tenho um valor para gastar:** digite em **Quero gastar até** e clique em **ver até que nível dá**. O painel mostra o maior nível que cabe no valor e quanto custaria o seguinte. Valores maiores demoram mais, e dá para parar.
+
 **Jogos que você não tem:** a Steam deixa fazer a insígnia deles, basta ter as cartas. Eles entram no plano quando saem mais baratos que os seus, com o aviso "fora da sua lista". Para não usar, desligue a opção na engrenagem.
 
-**Ordens abertas:** se você já tem uma ordem de compra para uma carta, ela sai da compra e aparece à parte, porque o set só fecha quando a ordem for atendida. Para não esperar, clique em **comprar mesmo assim** e cancele a ordem no Mercado antes de comprar. O script não cria nem cancela ordens.
+**Ordens abertas:** se você já tem uma ordem de compra para uma carta, ela sai da compra e aparece à parte, porque o set só fecha quando a ordem for atendida. Para não esperar, clique em **comprar mesmo assim** e cancele a ordem no Mercado antes de comprar. O script não cria nem cancela ordens sozinho.
 
 ### Trocar repetidas
 
@@ -123,7 +125,17 @@ Clique na engrenagem, no alto do painel. As opções abrem em uma janela, e voc�
 2. Confira cartas, quantidades, preços e total.
 3. Confirme a compra na página da Steam.
 
-Depois que as cartas chegarem, faça as insígnias na própria Steam.
+Deixe a página aberta até o fim. O aviso no alto mostra quantas cartas foram compradas e quais faltaram. Para estas, clique em **Ver o preço atual das que faltaram** e abra uma nova compra já preenchida. Cartas com ordem aberta ficam de fora, para você não pagar duas vezes.
+
+### Criar as insígnias
+Depois que as cartas chegarem, recarregue a página de insígnias:
+
+1. Clique em **criar insígnias dos sets prontos**.
+2. Desmarque os jogos que quer deixar de fora.
+3. Clique em **Criar insígnias**. As cartas são gastas, e isso não pode ser desfeito.
+4. No fim, clique em **Recarregar página** para ver o novo nível.
+
+Se preferir, crie as insígnias na própria Steam, como sempre.
 
 ### Exportar o relatório
 Clique em **Exportar relatório**, no alto do painel. O relatório abre em outra aba e mostra:
@@ -166,7 +178,7 @@ Veja o que mudou em cada versão no [histórico de versões](CHANGELOG.md).
 
 ## Bom saber
 
-- **Risco:** o contrato da Steam proíbe scripts e automação. O script não confirma nada por você, mas o risco para a conta não é zero.
+- **Risco:** o contrato da Steam proíbe scripts e automação. O script não confirma compras, vendas nem trocas por você, mas o risco para a conta não é zero.
 - **Preços:** valem no momento do cálculo e podem mudar até a compra. "Cerca de" indica preço estimado, em "Fazer oferta". Confira os valores na página da Steam antes de comprar ou vender.
 - **Jogos analisados:** todas as suas insígnias incompletas são consideradas, e também os 300 sets mais baratos de fora da sua lista. A leitura começa pelos que devem custar menos e para quando os restantes não devem sair mais baratos.
 - **Lista de preços:** a ordem de leitura e os jogos de fora vêm do [Steam Card Exchange](https://www.steamcardexchange.net/), que pode estar algumas horas atrasado. O preço usado no plano é sempre lido na Steam. A lista fica guardada por 12 horas; se ela falhar, o cálculo usa só as suas insígnias.

@@ -4,6 +4,13 @@
 
 What changed for people using the script, newest version first. Versions up to 5.18.2 came out on December 22, 2026.
 
+## 5.20.0
+- Fixed: with **Make an offer**, Steam's page canceled within seconds any offer nobody filled right away. They now stay open on the Market.
+- After a purchase, the page shows what was bought and what is missing, and opens a new purchase of the missing cards at the current price.
+- **I want to spend up to:** type an amount and see which level it takes you to.
+- **Craft my complete sets** right from the panel, after you check and confirm the list.
+- With **Make an offer**, an isolated order far above the others no longer raises the suggestion.
+
 ## 5.19.0
 - Working out several levels is faster: the script no longer checks prices of cards that would leave the plan right after.
 - One slow answer from Steam no longer holds back the other requests.

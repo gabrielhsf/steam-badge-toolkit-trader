@@ -51,11 +51,21 @@ test('carta com ordem aberta sai da compra e aparece como espera', () => {
 });
 
 test('não sugere cobrir a própria ordem', () => {
-  const book = { sell: [[50, 1]], buy: [[30, 1], [20, 4]] };
+  const book = { sell: [[50, 1]], buy: [[30, 1], [28, 4]] };
   assert.equal(s.orderPrice(book), 31);
   assert.equal(s.orderPrice(book, { qty: 1, price: 30 }), 30);
   assert.equal(s.orderPrice({ ...book, buy: [[30, 3]] }, { qty: 1, price: 30 }), 31, 'outra pessoa no mesmo valor');
   assert.equal(s.orderPrice(book, { qty: 1, price: 20 }), 31);
+});
+
+test('oferta: ordem isolada, bem acima das outras, não encarece a sugestão', () => {
+  const sell = [[50, 1]];
+  assert.equal(s.orderPrice({ sell, buy: [[40, 1], [20, 9]] }), 21);
+  assert.equal(s.orderPrice({ sell, buy: [[40, 3], [20, 9]] }), 41, 'várias cópias já são concorrência');
+  assert.equal(s.orderPrice({ sell, buy: [[40, 1], [36, 9]] }), 41, 'diferença pequena');
+  assert.equal(s.orderPrice({ sell, buy: [[40, 1]] }), 41, 'única ordem');
+  assert.equal(s.orderPrice({ sell, buy: [[40, 1], [20, 1]] }, { qty: 1, price: 20 }), 20, 'a própria já é a primeira da fila');
+  assert.equal(s.orderPrice({ sell, buy: [[40, 1], [20, 9]] }, { qty: 1, price: 40 }), 40);
 });
 
 test('acha no inventário os jogos com cartas, separando as brilhantes', () => {

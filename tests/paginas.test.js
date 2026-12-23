@@ -59,7 +59,7 @@ test('nome com </script> não quebra a página de exportação', () =>
   assert.ok(!s.scriptJson('</script>').includes('</')));
 
 // Roda o script inteiro numa página simulada, com a Steam falsa.
-async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {}, orders = [], inventory = [], second = false, sets = null, wallet = 'R$ 1,03', fail = () => null, owned = 130, ready = true } = {}) {
+async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {}, orders = [], inventory = [], second = false, sets = null, wallet = 'R$ 1,03', fail = () => null, owned = 130, ready = true, craft = () => ({ ok: true, status: 200, text: async () => '{"Badge":{}}' }) } = {}) {
   const html = `<script>g_steamID = "76561198000000009";</script><div id="global_actions"><a class="user_avatar" href="https://steamcommunity.com/id/eu/"></a></div><a id="header_wallet_balance">${wallet}</a>
     <div class="profile_xp_block"><span class="friendPlayerLevelNum">76</span><span class="profile_xp_block_xp">XP ${xp}</span></div>
     <div class="profile_badges_header"></div>${row(10, 'Pronto', 2, 2)}${row(20, 'Barato', 1, 2)}${trade ? row(40, 'Repetidas', 1, 2) : ''}${many}
@@ -70,11 +70,15 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
   const opened = [];
   const a_req = [];
   const setReq = [];
+  const posts = [];
   const store = { sbc_lang: 'pt', sbc_auto: false, ...saved };
   const ok = (t) => ({ ok: true, status: 200, text: async () => t });
-  w.fetch = async (u) => {
+  w.unsafeWindow = w;
+  w.g_sessionID = 'sessao';
+  w.fetch = async (u, opts = {}) => {
     calls.push(u);
     const url = new URL(u);
+    if (opts.method === 'POST') { posts.push([url.pathname, Object.fromEntries(new URLSearchParams(String(opts.body)))]); return craft(posts.at(-1)); }
     const bad = fail(url);
     if (bad) return bad;
     if (url.pathname.endsWith('/badges/')) return ok(row(30, 'Caro', 0, 1));
@@ -142,7 +146,7 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
   const click = (sel) => d.querySelector(sel).click();
   const uncheck = (sel) => { const el = d.querySelector(sel); el.checked = false; el.dispatchEvent(new w.Event('change', { bubbles: true })); };
   const calc = async () => { click(d.querySelector('[data-act=calc]') ? '[data-act=calc]' : '[data-act=refresh]'); await until(() => !d.querySelector('.sbc-busy')?.textContent); };
-  return { w, d, until, setReq, req: a_req, calls, opened, store, text, pick, click, uncheck, calc };
+  return { posts, w, d, until, setReq, req: a_req, calls, opened, store, text, pick, click, uncheck, calc };
 }
 
 test('painel: usa o set pronto e compra só o mais barato', async () => {
@@ -986,4 +990,114 @@ test('sets prontos: a opção vem desmarcada e os sets não entram na conta', as
   assert.equal(a.d.querySelector('input[name=sbc_ready]').checked, false);
   await a.calc();
   assert.match(a.text(), /prontos usados: 0 de 1.*novos a completar: 2/);
+});
+
+test('valor em reais: mostra até que nível dá, sem passar do valor', async () => {
+  const many = Array.from({ length: 60 }, (_, i) => row(100 + i, `J${i}`, 1, 2)).join('');
+  const search = { '10-A (Trading Card)': 900, '10-B (Trading Card)': 900, '20-D': 900, '30-E': 900 };
+  for (let i = 0; i < 60; i++) Object.assign(search, { [`${100 + i}-X`]: 200, [`${100 + i}-Y`]: 30 });
+  const a = await app({ many, search, book: search, owned: 160, ready: false });
+  // XP 33.439: 2 sets para o 77, 10 para o 78 e 18 para o 79, a R$ 0,30 cada.
+  a.pick('[data-act=budgetvalue]', '4,00');
+  a.click('[data-act=budget]');
+  await a.until(() => /você chega ao nível/.test(a.text()));
+  assert.match(a.text(), /Com R\$ 4,00 você chega ao nível 78, gastando R\$ 3,00\. Para o nível 79: R\$ 5,40\./);
+  assert.equal(a.d.querySelector('[data-act=target]').value, '78');
+  assert.match(a.d.querySelector('[data-act=buy]').textContent, /R\$ 3,00/);
+  a.click('[data-act=up]');
+  assert.doesNotMatch(a.text(), /você chega ao nível/, 'o aviso não vale para outro nível');
+  a.pick('[data-act=budgetvalue]', '0,20');
+  a.click('[data-act=budget]');
+  await a.until(() => /ainda não dá/.test(a.text()));
+  a.pick('[data-act=budgetvalue]', '');
+  a.click('[data-act=budget]');
+  await a.until(() => /Digite quanto/.test(a.text()));
+  assert.equal(a.opened.length, 0);
+});
+
+test('criar insígnias: só no segundo clique, só as marcadas, e pede para recarregar', async () => {
+  const button = `<div class="badge_craft_button" onclick="Profile_CraftGameBadge('https://steamcommunity.com/id/eu','10','1','0', 1);">Criar</div>`;
+  const withButton = (url) => url.pathname.includes('/gamecards/10/') && { ok: true, status: 200, text: async () => page({ level: 0, craft: true, cards: [['A', 1], ['B', 1]] }) + button };
+  const a = await app({ fail: withButton, ready: false });
+  a.click('[data-act=craft]');
+  assert.match(a.text(), /Pronto: 1 set \(\+100 XP\)/);
+  assert.match(a.text(), /não pode ser desfeito/);
+  assert.equal(a.posts.length, 0);
+  a.uncheck('[data-craft="10"]');
+  assert.equal(a.d.querySelector('[data-act=craftgo]').disabled, true);
+  a.click('[data-act=craftclose]');
+  a.click('[data-act=craft]');
+  a.click('[data-act=craftgo]');
+  await a.until(() => a.d.querySelector('[data-act=reload]'));
+  assert.deepEqual(a.posts, [['/id/eu/ajaxcraftbadge/', { appid: '10', series: '1', border_color: '0', levels: '1', sessionid: 'sessao' }]]);
+  assert.match(a.text(), /Pronto: criada, \+100 XP/);
+  assert.equal(a.d.querySelector('[data-act=buy], [data-act=calc]'), null, 'os dados da página estão velhos');
+});
+
+test('criar insígnias: sem o botão da Steam nada é enviado, e resposta com erro para tudo', async () => {
+  const a = await app({ ready: false });
+  a.click('[data-act=craft]');
+  a.click('[data-act=craftgo]');
+  await a.until(() => a.d.querySelector('[data-act=reload]'));
+  assert.equal(a.posts.length, 0);
+  assert.match(a.text(), /Pronto: não foi criada/);
+  const button = `<div class="badge_craft_button" onclick="Profile_CraftGameBadge('https://x','10','1','0', 1);"></div>`;
+  const b = await app({ ready: false, craft: () => ({ ok: false, status: 500, text: async () => '' }),
+    fail: (url) => url.pathname.includes('/gamecards/10/') && { ok: true, status: 200, text: async () => page({ level: 0, craft: true, cards: [['A', 1], ['B', 1]] }) + button } });
+  b.click('[data-act=craft]');
+  b.click('[data-act=craftgo]');
+  await b.until(() => b.d.querySelector('[data-act=reload]'));
+  assert.equal(b.posts.length, 1, 'não repete');
+  assert.match(b.text(), /a criação parou/);
+});
+
+test('botão de criar: escolhe a maior quantidade e confere jogo e tipo', () => {
+  const d = doc(`<a class="badge_craft_button" onclick="Profile_CraftGameBadge('https://x','56','1','0', 1);"></a><a class="badge_craft_button multicraft" onclick="Profile_CraftGameBadge('https://x','56','1','0', 2 );"></a>`);
+  assert.deepEqual(s.craftArgs(d, { appid: 56, foil: false }), { appid: '56', series: '1', border: '0', levels: 2 });
+  assert.equal(s.craftArgs(d, { appid: 57, foil: false }), null);
+  assert.equal(s.craftArgs(d, { appid: 56, foil: true }), null);
+});
+
+test('compra: o que faltou aparece, e o que tem ordem aberta não é comprado de novo', async () => {
+  const line = (i, name, qty) => `<tr><td><input id="buy_${i}_qty" value="${qty}"></td><td><span id="buy_${i}_name"><a href="https://steamcommunity.com/market/listings/753/10-${name}">${name}</a></span></td>
+    <td><input class="market_multi_price" id="buy_${i}_price" value="R$ 0,25"></td><td>${['success', 'error', 'warning'].map((k) => `<span id="buy_${i}_${k}" style="display:none"></span>`).join('')}</td></tr>`;
+  const { window: w } = new JSDOM(`<table>${line(1, 'A', 1)}${line(2, 'B', 5)}${line(3, 'C', 1)}</table>`, { url: 'https://steamcommunity.com/market/multibuy?sbc=tk', runScripts: 'outside-only' });
+  const store = { sbc_lang: 'pt', sbc_pending: { token: 'tk', at: Date.now(), mode: 'order', items: { '10-A': { qty: 1, price: 25 }, '10-B': { qty: 5, price: 25 }, '10-C': { qty: 1, price: 25 } } } };
+  w.GM_getValue = (k) => store[k];
+  w.GM_setValue = (k, v) => (store[k] = v);
+  w.unsafeWindow = w;
+  w.g_rgOrders = [{ m_bOrderCanceling: false }];
+  w.$J = (sel) => ({ data: () => (sel === '#buy_2_warning' ? 'Só achamos 2 das 5' : '') });
+  const reply = (v) => ({ ok: true, status: 200, text: async () => JSON.stringify(v) });
+  w.fetch = async (u) => (u.includes('QueryMyBuyOrders')
+    ? reply({ data: { eResult: 1, cTotal: 1, rgItems: [{ order: { appid: 753, hash_name: '10-C', price: 25, quantity: '1', quantity_remaining: '1' } }] } })
+    : reply({ data: { success: true, data: { rgCompactSellOrders: [40, 9], rgCompactBuyOrders: [33, 9] } } }));
+  w.setTimeout = ((orig) => (fn, ms) => orig(fn, ms >= 10000 ? ms : ms / 50))(w.setTimeout.bind(w));
+  w.eval(fs.readFileSync(FILE, 'utf8'));
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const $ = (id) => w.document.getElementById(id);
+  await wait(60);
+  const inputs = [...w.document.querySelectorAll('input')];
+  inputs.forEach((i) => (i.disabled = true));
+  await wait(60);
+  assert.equal(w.g_rgOrders[0].m_bOrderCanceling, true, 'a oferta fica aberta');
+  $('buy_1_success').style.display = '';
+  $('buy_2_warning').style.display = '';
+  $('buy_3_warning').style.display = '';
+  inputs.forEach((i) => (i.disabled = false));
+  await wait(100);
+  const text = () => w.document.body.textContent;
+  assert.match(text(), /Compradas 3 de 7 cartas\./);
+  assert.match(text(), /Com ordem aberta: C x1\./);
+  assert.match(text(), /Não compradas: B x3\./);
+  w.document.querySelector('button').click();
+  await wait(60);
+  const link = [...w.document.querySelectorAll('a')].find((x) => /Abrir a compra/.test(x.textContent));
+  assert.match(link.textContent, /R\$ 1,02/); // 3 x R$ 0,34
+  assert.equal(store.sbc_pending.token, 'tk', 'só troca os valores ao clicar');
+  link.addEventListener('click', (e) => e.preventDefault());
+  link.click();
+  assert.equal(JSON.stringify(store.sbc_pending.items), JSON.stringify({ '10-B': { qty: 3, price: 34 } }));
+  assert.ok(link.href.includes(store.sbc_pending.token));
+  w.close();
 });

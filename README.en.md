@@ -4,7 +4,7 @@
 
 A userscript for the Steam badges page. It shows how far you are from the level you want and the cheapest way to get there: using the sets you already have, trading duplicate cards with bots, or buying the missing ones. It also helps you sell what is left. If you don't care about your level, use just the trading tab.
 
-**The script never buys, sells or sends a trade on its own.** It prepares everything, and you review and confirm on Steam's own page.
+**The script never buys, sells or sends a trade on its own.** It prepares everything, and you review and confirm on Steam's own page. The only action the panel does itself is crafting badges, and only after you confirm the list.
 
 > The panel is available in English and Portuguese. It opens in Portuguese when Steam or your browser is in Portuguese, and in English otherwise. You can change it under the gear icon.
 
@@ -50,16 +50,18 @@ If that page doesn't open, click the Tampermonkey icon, choose **Create a new sc
 2. The calculation completes new sets only. To use the sets you already have, check **Use my complete sets**.
 3. Under **How to buy**, choose:
    - **Buy now**: buys right away at the lowest listing.
-   - **Make an offer**: places a buy order 0.01 above the highest current one. It is usually cheaper, but someone has to sell to you. You can change the amount under **see prices**.
+   - **Make an offer**: places a buy order 0.01 above the highest current one. It is usually cheaper, but someone has to sell to you. The offer stays open on the Market until it is filled or you cancel it. An isolated order, far above the others, is not counted. You can change the amount under **see prices**.
 4. Click **See prices**. The same button then says **Buy cards**, with the amount. To check Steam again, click **refresh prices**, next to the total.
 
 When the page opens, the panel looks for next level prices in the background, without changing the screen. Click **See prices** whenever you want to see the amount and the cards. If the search is not over yet, it shows what it has found and keeps looking for cheaper options: the button shows a spinner and the amount reads "up to ...", because it may still drop. You can change the level or switch tabs without waiting. To search only when you ask, turn the option off under the gear icon.
 
 With that box checked, if your complete sets are enough, the panel tells you there is nothing to buy.
 
+**I have an amount to spend:** type it in **I want to spend up to** and click **see how far it goes**. The panel shows the highest level that fits the amount and what the next one would cost. Larger amounts take longer, and you can stop it.
+
 **Games you don't have:** Steam lets you craft their badges, as long as you have the cards. They join the plan when they are cheaper than yours, marked "outside your list". To leave them out, turn the option off under the gear icon.
 
-**Open orders:** if you already have a buy order for a card, it is left out of the purchase and shown separately, because the set is only complete once the order is filled. If you don't want to wait, click **buy anyway** and cancel the order on the Market before buying. The script never creates or cancels orders.
+**Open orders:** if you already have a buy order for a card, it is left out of the purchase and shown separately, because the set is only complete once the order is filled. If you don't want to wait, click **buy anyway** and cancel the order on the Market before buying. The script never creates or cancels orders on its own.
 
 ### Trade duplicates
 
@@ -125,7 +127,17 @@ Click the gear at the top of the panel. The options open in a window; close it w
 2. Check the cards, quantities, prices and total.
 3. Confirm the purchase on Steam's page.
 
-Once the cards arrive, craft the badges on Steam.
+Keep the page open until the end. The note at the top shows how many cards were bought and which ones are missing. For those, click **See the current price of the missing cards** and open a new purchase, already filled in. Cards with an open order are left out, so you don't pay twice.
+
+### Craft the badges
+Once the cards arrive, reload the badges page:
+
+1. Click **craft my complete sets**.
+2. Uncheck the games you want to leave out.
+3. Click **Craft badges**. The cards are used up, and this cannot be undone.
+4. At the end, click **Reload page** to see your new level.
+
+If you prefer, craft the badges on Steam as usual.
 
 ### Export the report
 Click **Export report** at the top of the panel. The report opens in a new tab and shows:
@@ -168,7 +180,7 @@ See what changed in each version in the [changelog](CHANGELOG.en.md).
 
 ## Good to know
 
-- **Risk:** Steam's agreement forbids scripts and automation. The script confirms nothing for you, but the risk to your account is not zero.
+- **Risk:** Steam's agreement forbids scripts and automation. The script never confirms purchases, sales or trades for you, but the risk to your account is not zero.
 - **Prices:** they are the ones at the time of the calculation and may change before you buy. "About" means an estimated price, in "Make an offer". Check the values on the Steam page before buying or selling.
 - **Games checked:** all your incomplete badges are considered, plus the 300 cheapest sets outside your list. The check starts with the ones likely to cost less and stops when the rest should not be cheaper.
 - **Price list:** the reading order and the games outside your list come from [Steam Card Exchange](https://www.steamcardexchange.net/), which may be a few hours behind. The price used in the plan is always read from Steam. The list is kept for 12 hours; if it fails, the calculation uses only your badges.
