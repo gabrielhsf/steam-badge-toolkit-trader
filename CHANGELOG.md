@@ -2,7 +2,12 @@
 
 **Português** | [English](CHANGELOG.en.md)
 
-O que mudou para quem usa o script, da versão mais nova para a mais antiga. As versões desta lista saíram em 22/12/2026.
+O que mudou para quem usa o script, da versão mais nova para a mais antiga. As versões até a 5.18.2 saíram em 22/12/2026.
+
+## 5.19.0
+- Cálculo de vários níveis mais rápido: o script não confere mais preços de cartas que sairiam do plano logo depois.
+- Uma resposta lenta da Steam não segura mais as outras consultas.
+- A caixinha **Usar meus sets prontos** agora vem desmarcada. Marque para aproveitar os sets que você já tem.
 
 ## 5.18.2
 - Corrigido: ao reabrir a página em menos de 10 minutos, alguns jogos baratos podiam ficar fora do cálculo, e o total saía mais alto. O erro existia desde a 5.10.0.

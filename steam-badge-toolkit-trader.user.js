@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.18.2
+// @version      5.19.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.18.2';
+  const VERSION = '5.19.0';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -56,6 +56,7 @@
   const GAMES_PER_SEARCH = 10;
   const PRICE_STEP = 50; // jogos com preço consultado antes de escolher quais insígnias ler
   const READ_STEP = 9; // insígnias lidas por etapa, das mais baratas para as mais caras
+  const EARLY_CHECKS = 6; // preços a conferir, no máximo, para liberar a compra antes do fim da busca
   const ITEMS_PER_PURCHASE = 100; // a Steam recusa mais de 100 cartas diferentes por página
   const BOTS_URL = 'https://asf.justarchi.net/Api/Listing/Bots';
   const SETS_URL = 'https://www.steamcardexchange.net/api/request.php?GetBadgePrices_Guest';
@@ -1057,18 +1058,31 @@
     return marketableCards(assets, descriptions);
   }
 
-  // Roda em lotes pequenos e para tudo se a Steam limitar as consultas.
+  // Poucas consultas ao mesmo tempo, cada uma com uma pausa depois. Uma resposta lenta não segura
+  // as outras. Se a Steam limitar, nenhuma nova consulta começa.
   async function runBatches(items, fn, onProgress = () => {}) {
-    const out = [];
-    for (let i = 0; i < items.length; i += FETCH_CONCURRENCY) {
-      const batch = items.slice(i, i + FETCH_CONCURRENCY);
-      const settled = await Promise.allSettled(batch.map(fn));
-      const blocked = settled.find((r) => r.reason instanceof BlockedError);
-      if (blocked) throw blocked.reason;
-      out.push(...settled.map((r) => (r.status === 'fulfilled' ? r.value : null)));
-      onProgress(out.length, items.length);
-      if (out.length < items.length) await sleep(FETCH_DELAY_MS);
-    }
+    const out = new Array(items.length).fill(null);
+    let next = 0;
+    let done = 0;
+    let blocked = null;
+    const worker = async () => {
+      while (next < items.length && !blocked) {
+        const i = next++;
+        try {
+          out[i] = await fn(items[i]);
+        } catch (e) {
+          if (e instanceof BlockedError) {
+            blocked = blocked || e;
+            return;
+          }
+        }
+        if (blocked) return;
+        onProgress(++done, items.length);
+        if (next < items.length) await sleep(FETCH_DELAY_MS);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(FETCH_CONCURRENCY, items.length) }, worker));
+    if (blocked) throw blocked;
     return out;
   }
 
@@ -1947,7 +1961,7 @@
       botsTotal: Infinity,
       soloSearched: false,
       target: profile.level + 1,
-      useReady: true,
+      useReady: false, // a pessoa marca se quiser gastar os sets que já tem
       mode: 'now',
       limit: 0,
       busy: '',
@@ -2230,7 +2244,9 @@
           at += step.length;
           st.limit = Math.max(st.limit, at);
           // Com um plano completo e de preço certo, a compra já é liberada. A busca segue.
-          if (at >= analyzed && st.mode === 'now' && !plan().missingSets && couldImprove()) {
+          // Muitos preços a conferir são sinal de plano provisório, com sets repetidos por falta de
+          // jogos lidos: conferir agora seria perder tempo com cartas que ainda vão sair dele.
+          if (at >= analyzed && st.mode === 'now' && !plan().missingSets && unconfirmed().length <= EARLY_CHECKS && couldImprove()) {
             await runBatches(unconfirmed(), async (hash) => {
               const book = await loadBook(hash);
               if (book) st.books[hash] = book;

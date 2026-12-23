@@ -47,7 +47,7 @@ If that page doesn't open, click the Tampermonkey icon, choose **Create a new sc
 
 ### Work out the next level
 1. Set the level you want in **Target level**.
-2. Keep **Use my complete sets** checked to use the sets you already have. Uncheck it to complete new sets only.
+2. The calculation completes new sets only. To use the sets you already have, check **Use my complete sets**.
 3. Under **How to buy**, choose:
    - **Buy now**: buys right away at the lowest listing.
    - **Make an offer**: places a buy order 0.01 above the highest current one. It is usually cheaper, but someone has to sell to you. You can change the amount under **see prices**.
@@ -55,7 +55,7 @@ If that page doesn't open, click the Tampermonkey icon, choose **Create a new sc
 
 When the page opens, the panel looks for next level prices in the background, without changing the screen. Click **See prices** whenever you want to see the amount and the cards. If the search is not over yet, it shows what it has found and keeps looking for cheaper options: the button shows a spinner and the amount reads "up to ...", because it may still drop. You can change the level or switch tabs without waiting. To search only when you ask, turn the option off under the gear icon.
 
-If your complete sets are enough, the panel tells you there is nothing to buy.
+With that box checked, if your complete sets are enough, the panel tells you there is nothing to buy.
 
 **Games you don't have:** Steam lets you craft their badges, as long as you have the cards. They join the plan when they are cheaper than yours, marked "outside your list". To leave them out, turn the option off under the gear icon.
 

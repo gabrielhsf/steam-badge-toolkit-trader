@@ -2,7 +2,12 @@
 
 [Português](CHANGELOG.md) | **English**
 
-What changed for people using the script, newest version first. The versions on this list came out on December 22, 2026.
+What changed for people using the script, newest version first. Versions up to 5.18.2 came out on December 22, 2026.
+
+## 5.19.0
+- Working out several levels is faster: the script no longer checks prices of cards that would leave the plan right after.
+- One slow answer from Steam no longer holds back the other requests.
+- The **Use my complete sets** box now starts unchecked. Check it to use the sets you already have.
 
 ## 5.18.2
 - Fixed: when the page was reopened within 10 minutes, some cheap games could be left out of the calculation, and the total came out higher. The bug had been there since 5.10.0.

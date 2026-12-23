@@ -59,7 +59,7 @@ test('nome com </script> não quebra a página de exportação', () =>
   assert.ok(!s.scriptJson('</script>').includes('</')));
 
 // Roda o script inteiro numa página simulada, com a Steam falsa.
-async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {}, orders = [], inventory = [], second = false, sets = null, wallet = 'R$ 1,03', fail = () => null } = {}) {
+async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {}, orders = [], inventory = [], second = false, sets = null, wallet = 'R$ 1,03', fail = () => null, owned = 130, ready = true } = {}) {
   const html = `<script>g_steamID = "76561198000000009";</script><div id="global_actions"><a class="user_avatar" href="https://steamcommunity.com/id/eu/"></a></div><a id="header_wallet_balance">${wallet}</a>
     <div class="profile_xp_block"><span class="friendPlayerLevelNum">76</span><span class="profile_xp_block_xp">XP ${xp}</span></div>
     <div class="profile_badges_header"></div>${row(10, 'Pronto', 2, 2)}${row(20, 'Barato', 1, 2)}${trade ? row(40, 'Repetidas', 1, 2) : ''}${many}
@@ -81,7 +81,7 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
     if (url.pathname.includes('/gamecards/10/')) return ok(page({ level: 0, craft: true, cards: [['A', 1], ['B', 1]] }));
     if (url.pathname.includes('/gamecards/20/')) return ok(page({ level: 4, cards: [['C', 1], ['D', 0]], links: ['20-D'] }));
     const big = url.pathname.match(/\/gamecards\/(1\d\d)\//)?.[1];
-    if (big) return ok(page({ level: 0, cards: [['X', big < 130 ? 1 : 0], ['Y', 0]], links: [`${big}-X`, `${big}-Y`] }));
+    if (big) return ok(page({ level: 0, cards: [['X', big < owned ? 1 : 0], ['Y', 0]], links: [`${big}-X`, `${big}-Y`] }));
     if (url.pathname.includes('/gamecards/30/')) return ok(page({ level: 0, cards: [['E', 0]], links: ['30-E'] }));
     if (url.pathname.endsWith('/ajaxgetbadgeinfo/40')) return ok(JSON.stringify({ eresult: 1, badgedata: { level: 0, bMaxed: false,
       rgCards: [{ title: 'R', owned: 3, markethash: '40-R', imgurl: '' }, { title: 'S', owned: 0, markethash: '40-S', imgurl: '' }] } }));
@@ -135,6 +135,8 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
   };
   const d = w.document;
   await until(() => d.querySelector('#sbc_panel [data-tab]'));
+  // A opção vem desmarcada; a maioria dos testes usa os sets prontos.
+  if (ready) { const el = d.querySelector('input[name=sbc_ready]'); if (el && !el.disabled && !el.checked) { el.checked = true; el.dispatchEvent(new w.Event('change', { bubbles: true })); } }
   const text = () => d.querySelector('#sbc_panel').textContent.replace(/\s+/g, ' ');
   const pick = (sel, value) => { const el = d.querySelector(sel); if (value !== undefined) el.value = value; else el.checked = true; el.dispatchEvent(new w.Event('change', { bubbles: true })); };
   const click = (sel) => d.querySelector(sel).click();
@@ -694,7 +696,7 @@ const AUTO = { sbc_auto: undefined };
 const calm = (a) => a.until(() => !a.d.querySelector('.sbc-busy')?.textContent);
 
 test('ao abrir: calcula sozinho e libera a compra em um clique', async () => {
-  const a = await app({ saved: AUTO });
+  const a = await app({ saved: AUTO, ready: false });
   await a.until(() => a.d.querySelector('[data-act=reveal]') && a.store.sbc_prices);
   assert.match(a.d.querySelector('[data-act=reveal]').textContent, /^Ver preços$/);
   assert.equal(a.d.querySelector('[data-act=buy]'), null);
@@ -703,13 +705,13 @@ test('ao abrir: calcula sozinho e libera a compra em um clique', async () => {
   a.click('[data-act=reveal]');
   await a.until(() => a.d.querySelector('[data-act=buy]'));
   await calm(a);
-  assert.match(a.d.querySelector('[data-act=buy]').textContent, /^Comprar cartas: R\$ 0,25$/);
+  assert.match(a.d.querySelector('[data-act=buy]').textContent, /^Comprar cartas: R\$ 1,05$/);
   assert.equal(a.opened.length, 0, 'não abre a compra sozinho');
   a.click('[data-act=buy]');
   assert.equal(a.opened.length, 1);
   const prices = (x) => x.calls.filter((u) => u.includes('/market/orderbook')).length;
   assert.ok(prices(a) > 0);
-  const again = await app({ saved: { ...AUTO, sbc_prices: a.store.sbc_prices } });
+  const again = await app({ saved: { ...AUTO, sbc_prices: a.store.sbc_prices }, ready: false });
   again.click('[data-act=reveal]');
   await again.until(() => again.d.querySelector('[data-act=buy]'));
   await calm(again);
@@ -717,9 +719,9 @@ test('ao abrir: calcula sozinho e libera a compra em um clique', async () => {
   assert.ok(again.calls.some((u) => u.includes('/gamecards/20/')), 'as cartas são relidas');
 });
 
-test('ao abrir: não calcula na aba de trocas, com sets suficientes ou logo após um limite', async () => {
-  for (const opts of [{ saved: { ...AUTO, sbc_tab: 'trades' } }, { saved: AUTO, xp: '33,539' }, { saved: { ...AUTO, sbc_blocked: Date.now() } }]) {
-    const a = await app(opts);
+test('ao abrir: não calcula na aba de trocas nem logo após um limite', async () => {
+  for (const opts of [{ saved: { ...AUTO, sbc_tab: 'trades' } }, { saved: { ...AUTO, sbc_blocked: Date.now() } }]) {
+    const a = await app({ ...opts, ready: false });
     await new Promise((r) => setTimeout(r, 40));
     assert.equal(a.calls.filter((u) => u.includes('/market/')).length, 0);
   }
@@ -745,7 +747,7 @@ test('cálculo automático cede a vez: trocar de aba e mudar o nível funcionam 
 test('compra liberada antes do fim abre o plano mostrado e encerra a busca', async () => {
   // Os primeiros jogos são caros, e o preço baixo de uma carta mantém a busca aberta.
   const many = Array.from({ length: 60 }, (_, i) => row(100 + i, `J${i}`, i < 30 ? 1 : 0, 2)).join('');
-  const a = await app({ saved: AUTO, many, book: { '20-D': 95, '30-E': 97, '100-Y': 10, '101-Y': 90 } , xp: '33,439' });
+  const a = await app({ saved: AUTO, many, book: { '20-D': 95, '30-E': 97, '100-Y': 10, '101-Y': 90 }, ready: false });
   a.click('[data-act=reveal]');
   assert.match(a.text(), /Buscando os melhores preços/);
   const el = await a.until(() => a.d.querySelector('[data-act=buy]'));
@@ -839,6 +841,8 @@ test('set pronto que não carregou ao abrir é lido de novo no cálculo', async 
   await a.calc();
   assert.match(a.text(), /ficou fora do cálculo: Pronto\./);
   broken = false;
+  await a.calc();
+  a.pick('input[name=sbc_ready]');
   await a.calc();
   assert.match(a.text(), /prontos usados: 1 de 1/);
   assert.doesNotMatch(a.text(), /ficou fora do cálculo/);
@@ -960,4 +964,26 @@ test('reabrir a página: carta com preço guardado continua no cálculo', async 
   await b.calc();
   assert.match(b.text(), /Barato/);
   assert.match(b.text(), /Total: R\$ 0,25/);
+});
+
+test('vários níveis: não confere ofertas de um plano provisório', async () => {
+  // Falta 1 carta barata em cada jogo; um segundo set pediria também a carta cara.
+  const many = Array.from({ length: 60 }, (_, i) => row(100 + i, `J${i}`, 1, 2)).join('');
+  const search = { '10-A (Trading Card)': 900, '10-B (Trading Card)': 900, '20-D': 900, '30-E': 900 };
+  for (let i = 0; i < 60; i++) Object.assign(search, { [`${100 + i}-X`]: 200, [`${100 + i}-Y`]: 30 + i });
+  const a = await app({ many, search, book: search, owned: 160, ready: false });
+  a.pick('[data-act=target]', '82');
+  await a.calc();
+  const sets = Number(a.text().match(/novos a completar: (\d+)/)[1]);
+  assert.ok(sets > 25 && sets <= 60, `${sets} sets`);
+  const total = Array.from({ length: sets }, (_, i) => 30 + i).reduce((x, y) => x + y, 0);
+  assert.ok(a.text().includes(`Total: R$ ${(total / 100).toFixed(2).replace('.', ',')}`), a.text().slice(0, 600));
+  assert.equal(a.calls.filter((u) => u.includes('orderbook')).length, 0);
+});
+
+test('sets prontos: a opção vem desmarcada e os sets não entram na conta', async () => {
+  const a = await app({ ready: false });
+  assert.equal(a.d.querySelector('input[name=sbc_ready]').checked, false);
+  await a.calc();
+  assert.match(a.text(), /prontos usados: 0 de 1.*novos a completar: 2/);
 });
