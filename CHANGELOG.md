@@ -4,6 +4,9 @@
 
 O que mudou para quem usa o script, da versão mais nova para a mais antiga. As versões até a 5.18.2 saíram em 22/12/2026.
 
+## 5.21.0
+- Nova aba **Gemas:** compara quanto os seus fundos e emoticons valem em gemas e quanto você recebe vendendo. Só compara, não converte nem vende.
+
 ## 5.20.0
 - Corrigido: em **Fazer oferta**, a página da Steam cancelava em poucos segundos as ofertas que ninguém atendia na hora. Agora elas ficam abertas no Mercado.
 - Depois da compra, a página mostra o que foi comprado e o que faltou, e abre uma nova compra das que faltaram com o preço atual.

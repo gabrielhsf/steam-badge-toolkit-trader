@@ -1101,3 +1101,66 @@ test('compra: o que faltou aparece, e o que tem ordem aberta não é comprado de
   assert.ok(link.href.includes(store.sbc_pending.token));
   w.close();
 });
+
+const gemFees = { steam: 0.05, game: 0.1, min: 6, lowest: 18 };
+test('gemas: compara o que a pessoa recebe em cada caminho', () => {
+  const v = (x) => s.gemVerdict({ marketable: true, goo: 10, sell: 0, bid: 0, ...x }, 312, gemFees).best;
+  assert.equal(v({ goo: 100, sell: 37, bid: 35 }), 'gems'); // 31,2 contra 25 e 23
+  assert.equal(v({ goo: 80, sell: 60, bid: 58 }), 'now');
+  assert.equal(v({ goo: 10, sell: 174 }), 'later');
+  assert.equal(v({ goo: 10, sell: 18 }), 'gems', 'preço mínimo sem comprador');
+  assert.equal(v({ goo: 10, sell: 18, bid: 18 }), 'now');
+  assert.equal(v({ goo: 10, sell: 500, bid: 400, marketable: false }), 'gems');
+});
+
+const gemInventory = (list) => ({
+  assets: list.map(([hash, , , , qty = 1], i) => ({ assetid: String(900 + i), classid: `c${i}`, instanceid: '0', amount: String(qty) })),
+  descriptions: list.map(([hash, cls, marketable, link = true], i) => ({ classid: `c${i}`, instanceid: '0', market_hash_name: hash, name: hash.split('-')[1], marketable,
+    ...(link && { owner_actions: [{ link: 'https://steamcommunity.com/x' }, { link: `javascript:GetGooValue( '%contextid%', '%assetid%', ${hash.split('-')[0]}, 11, 0 )` }] }),
+    tags: [{ category: 'item_class', internal_name: `item_class_${cls}` }, { category: 'Game', internal_name: `app_${hash.split('-')[0]}`, localized_tag_name: `Jogo ${hash.split('-')[0]}` }] })),
+});
+
+test('gemas: junta cópias e ignora cartas e o que não vira gema', () => {
+  const inv = gemInventory([['60-Fundo', 3, 1], ['60-Fundo', 3, 1], ['60-Fundo', 3, 0], ['61-:emo:', 4, 1], ['61-Carta', 2, 1], ['61-Preso', 3, 1, false]]);
+  assert.deepEqual(s.gemItems(inv.assets, inv.descriptions).map((x) => [x.hash, x.qty, x.marketable, x.kind, x.appid, x.type]),
+    [['60-Fundo', 2, true, 'background', '60', '11'], ['60-Fundo', 1, false, 'background', '60', '11'], ['61-:emo:', 1, true, 'emoticon', '61', '11']]);
+});
+
+test('aba Gemas: compara, guarda as gemas por jogo e não envia nada', async () => {
+  const inv = gemInventory([['60-Fundo', 3, 1], ['60-Outro', 4, 1], ['61-Raro <b>', 3, 1], ['62-Pago', 4, 1], ['753-Gems', 7, 0, false, 1061]]);
+  const prices = { '60-Fundo': [37, 9], '60-Outro': [36, 9], '61-Raro <b>': [174, 0], '62-Pago': [70, 5] };
+  const goo = { 60: 100, 61: 10, 62: 10 };
+  const reply = (v) => ({ ok: true, status: 200, text: async () => JSON.stringify(v) });
+  const fail = (url) => {
+    if (url.pathname.startsWith('/inventory/')) return reply(inv);
+    if (url.pathname.startsWith('/auction/')) return reply({ success: 1, goo_value: String(goo[url.searchParams.get('appid')]) });
+    if (url.searchParams.get('q') === 'Search') return reply({ data: { total_count: 4, results: Object.entries(prices).map(([strHash, [c, cBuyOrders]]) => ({ strHash, cBuyOrders, strMinSellSubtotal: `R$${(c / 100).toFixed(2)}` })) } });
+    return null;
+  };
+  const book = { '753-Sack of Gems': 360, '62-Pago': 70 };
+  const a = await app({ fail, book, saved: { sbc_tab: 'gems' }, ready: false });
+  assert.equal(a.calls.filter((u) => u.includes('/market/') || u.includes('/inventory/')).length, 0, 'só começa com o clique');
+  a.click('[data-act=gems]');
+  await a.until(() => /Comparar de novo/.test(a.text()));
+  assert.match(a.text(), /Valem mais em gemas: 2 itens, R\$ 0,62/);
+  assert.match(a.text(), /Melhor em gemas200 gemas/);
+  assert.match(a.text(), /Valem mais vendendo agora: 1 item, R\$ 0,5\d/);
+  assert.match(a.text(), /Podem valer mais anunciando: 1 item/);
+  assert.match(a.text(), /Raro <b>/);
+  assert.match(a.text(), /Você tem 1\.061 gemas soltas/);
+  const goos = a.calls.filter((u) => u.includes('goovalue')).length;
+  assert.equal(goos, 3, 'uma consulta por jogo');
+  assert.equal(a.calls.filter((u) => u.includes('orderbook')).length, 2, 'só o saco e o item com comprador que ganharia das gemas');
+  a.click('[data-act=gems]');
+  await a.until(() => !a.d.querySelector('.sbc-busy').textContent);
+  assert.equal(a.calls.filter((u) => u.includes('goovalue')).length, goos, 'as gemas ficam guardadas');
+  assert.equal(a.posts.length, 0);
+  assert.equal(a.opened.length, 0);
+});
+
+test('aba Gemas: inventário que não abre mostra o erro e deixa tentar de novo', async () => {
+  const a = await app({ inventory: null, saved: { sbc_tab: 'gems' }, ready: false });
+  a.click('[data-act=gems]');
+  await a.until(() => /Não foi possível consultar a Steam/.test(a.text()));
+  assert.equal(a.d.querySelector('[data-act=gems]').disabled, false);
+});

@@ -17,6 +17,7 @@ Script para a página de insígnias da Steam. Ele mostra quanto falta para o ní
 - **Escolhe os jogos mais baratos** para completar, inclusive de jogos que você não tem.
 - **Troca repetidas com bots,** uma carta por outra do mesmo jogo, e mostra o valor dos dois lados.
 - **Prepara a compra** pelo menor preço ou com uma ordem de compra.
+- **Compara fundos e emoticons:** quanto valem em gemas e quanto você recebe vendendo.
 - **Prepara a venda** das cartas que sobram e mostra quanto você recebe, já sem as taxas.
 
 ## Instalar do zero
@@ -39,7 +40,7 @@ Se a tela não abrir, clique no ícone do Tampermonkey, escolha **Criar um novo 
 ### 3. Confira
 1. Entre na Steam pelo navegador, em [steamcommunity.com](https://steamcommunity.com).
 2. Abra o seu perfil e clique em **Insígnias**.
-3. O painel, com as abas **Próximo nível** e **Trocar repetidas**, deve aparecer logo abaixo da barra de XP.
+3. O painel, com as abas **Próximo nível**, **Trocar repetidas** e **Gemas**, deve aparecer logo abaixo da barra de XP.
 
 ## Usar
 
@@ -105,6 +106,21 @@ Clique em **Ver minhas repetidas** para separar as cartas em dois grupos, sem co
 As taxas têm um valor mínimo e pesam mais em carta barata. As cartas dos seus sets prontos, as que estão em propostas de troca abertas e as que o Mercado não aceita ficam de fora.
 
 Cada venda leva até 60 cartas diferentes. Depois de vender, recarregue a página de insígnias para atualizar a lista.
+
+### Comparar gemas e venda
+
+![Aba Gemas, com itens de exemplo](docs/prints/gemas-pt.png)
+
+A aba **Gemas** mostra o que compensa mais para os seus fundos e emoticons. Ela só compara: não converte nem vende nada.
+
+1. Clique em **Comparar meus itens**. A primeira vez demora mais, porque o script lê o valor em gemas de cada jogo. Esses valores ficam guardados para as próximas.
+2. Veja os três grupos:
+   - **Valem mais em gemas.** Entram aqui também os itens que não podem ser vendidos e os que estão no preço mínimo do Mercado sem comprador.
+   - **Valem mais vendendo agora:** já existe comprador pagando mais que as gemas.
+   - **Podem valer mais anunciando:** o anúncio renderia mais, mas pode demorar ou não vender.
+3. Clique no nome do item para abri-lo no seu inventário da Steam e converter ou vender por lá.
+
+Virar gemas não pode ser desfeito. Para transformar gemas em saldo, é preciso juntar sacos de 1.000 e vendê-los no Mercado; os valores já descontam as taxas. As cartas ficam de fora desta aba: para elas, use **Vender cartas** na aba de trocas.
 
 ### Configurar
 

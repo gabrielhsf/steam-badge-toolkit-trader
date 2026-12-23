@@ -4,6 +4,9 @@
 
 What changed for people using the script, newest version first. Versions up to 5.18.2 came out on December 22, 2026.
 
+## 5.21.0
+- New **Gems** tab: compares how much your backgrounds and emoticons are worth as gems and how much you get by selling. It only compares, and never converts or sells.
+
 ## 5.20.0
 - Fixed: with **Make an offer**, Steam's page canceled within seconds any offer nobody filled right away. They now stay open on the Market.
 - After a purchase, the page shows what was bought and what is missing, and opens a new purchase of the missing cards at the current price.

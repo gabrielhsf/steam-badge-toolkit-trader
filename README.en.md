@@ -19,6 +19,7 @@ A userscript for the Steam badges page. It shows how far you are from the level 
 - **Picks the cheapest games** to complete, including games you don't have.
 - **Trades duplicates with bots,** one card for another from the same game, showing the value of both sides.
 - **Prepares the purchase** at the lowest price or as a buy order.
+- **Compares backgrounds and emoticons:** what they are worth as gems and how much you get by selling.
 - **Prepares the sale** of leftover cards and shows what you receive, with fees already taken out.
 
 ## Install from scratch
@@ -41,7 +42,7 @@ If that page doesn't open, click the Tampermonkey icon, choose **Create a new sc
 ### 3. Check that it works
 1. Sign in to Steam in your browser at [steamcommunity.com](https://steamcommunity.com).
 2. Open your profile and click **Badges**.
-3. The panel, with the **Next level** and **Trade duplicates** tabs, should appear right below the XP bar.
+3. The panel, with the **Next level**, **Trade duplicates** and **Gems** tabs, should appear right below the XP bar.
 
 ## How to use it
 
@@ -107,6 +108,21 @@ Click **See my duplicates** to split your cards into two groups, without checkin
 Fees have a minimum amount and weigh more on cheap cards. Cards from your complete sets, cards in open trade offers and cards the Market does not accept are left out.
 
 Each sale takes up to 60 different cards. After selling, reload the badges page to update the list.
+
+### Compare gems and sales
+
+![Gems tab, with sample items](docs/prints/gemas-en.png)
+
+The **Gems** tab shows what pays off more for your backgrounds and emoticons. It only compares: nothing is converted or sold.
+
+1. Click **Compare my items**. The first time takes longer, because the script reads the gem value of each game. Those values are kept for next time.
+2. Check the three groups:
+   - **Worth more as gems.** This also includes items that cannot be sold and those at the lowest Market price with no buyer.
+   - **Worth more selling now:** there is already a buyer paying more than the gems.
+   - **May be worth more if listed:** a listing would bring in more, but it may take long or never sell.
+3. Click an item's name to open it in your Steam inventory, and convert or sell it there.
+
+Turning items into gems cannot be undone. To turn gems into wallet balance, you need to pack them into sacks of 1,000 and sell those on the Market; the amounts already exclude the fees. Cards are not on this tab: for those, use **Sell cards** on the trade tab.
 
 ### Settings
 
