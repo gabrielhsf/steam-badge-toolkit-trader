@@ -4,6 +4,9 @@
 
 What changed for people using the script, newest version first. Versions up to 5.18.2 came out on December 22, 2026.
 
+## 5.21.1
+- Fixed: the **Gems** tab said "no buyer" for every item, even when there were open buy orders.
+
 ## 5.21.0
 - New **Gems** tab: compares how much your backgrounds and emoticons are worth as gems and how much you get by selling. It only compares, and never converts or sells.
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.21.0
+// @version      5.21.1
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.21.0';
+  const VERSION = '5.21.1';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -1182,7 +1182,7 @@
     badges.forEach((b) => gameCache.set(b.id, { at: Date.now(), prices: byApp.get(String(b.appid)), full: start > 0 && start >= total }));
   }
 
-  // Menor venda e número de ordens de compra dos fundos e emoticons de um grupo de jogos.
+  // Menor venda dos fundos e emoticons de um grupo de jogos.
   async function loadItemPrices(appids) {
     const out = new Map();
     for (let start = 0, total = 1; start < total; ) {
@@ -1192,7 +1192,8 @@
       });
       const results = res?.results || [];
       if (!results.length) break;
-      results.forEach((x) => out.set(x.strHash, { sell: parseMoney(x.strMinSellSubtotal || ''), buyers: x.cBuyOrders }));
+      // O número de ordens de compra desta busca vem sempre zerado: não serve para saber se há comprador.
+      results.forEach((x) => out.set(x.strHash, parseMoney(x.strMinSellSubtotal || '')));
       total = res.total_count || 0;
       start += results.length;
     }
@@ -2708,9 +2709,10 @@
         }
 
         const list = items.filter((x) => x.appid in goo && priced.has(x.appid))
-          .map((x) => ({ ...x, goo: goo[x.appid], sell: prices.get(x.hash)?.sell || 0, bid: 0, buyers: prices.get(x.hash)?.buyers }));
-        // Uma ordem de compra nunca passa da menor venda: só vale consultar quando a venda ganharia das gemas.
-        const bids = list.filter((x) => x.marketable && x.buyers !== 0 && (!x.sell || receivedFrom(x.sell, st.fees) > (x.goo * sack) / 1000));
+          .map((x) => ({ ...x, goo: goo[x.appid], sell: prices.get(x.hash) || 0, bid: 0 }));
+        // Toda ordem de compra aberta fica abaixo da menor venda, senão já teria sido atendida.
+        // Só vale consultar quando ainda sobra espaço para ela ganhar das gemas.
+        const bids = list.filter((x) => x.marketable && (!x.sell || (x.sell > st.fees.lowest && receivedFrom(x.sell - 1, st.fees) > (x.goo * sack) / 1000)));
         await runBatches(bids, async (x) => {
           if (st.stop) return;
           const book = await loadBook(x.hash);
@@ -2754,7 +2756,7 @@
             <td><a href="https://steamcommunity.com/my/inventory/#753_6_${escapeHtml(x.assetid)}" target="_blank">${escapeHtml(x.name)}</a><div class="sbc-muted">${escapeHtml(x.game)}, ${x.kind === 'background' ? L('fundo', 'background') : L('emoticon', 'emoticon')}</div></td>
             <td>${x.qty}</td>
             <td class="sbc-num">${cash(x.gems)}<div class="sbc-muted">${x.goo} ${L('gemas', 'gems')}</div></td>
-            <td class="sbc-num">${!x.marketable ? L('não pode ser vendido', 'cannot be sold') : x.now ? cash(x.now) : x.checked || x.buyers === 0 ? L('sem comprador', 'no buyer') : L('menos que as gemas', 'less than the gems')}</td>
+            <td class="sbc-num">${!x.marketable ? L('não pode ser vendido', 'cannot be sold') : x.now ? cash(x.now) : (x.checked ? !x.bid : x.stuck) ? L('sem comprador', 'no buyer') : L('menos que as gemas', 'less than the gems')}</td>
             <td class="sbc-num">${!x.marketable ? '' : x.later ? cash(x.later) : L('sem anúncio', 'no listing')}${x.marketable && x.stuck ? `<div class="sbc-muted">${L('no preço mínimo', 'at the lowest price')}</div>` : ''}</td></tr>`).join('')}</table>
           ${list.length > SHORT_LIST ? `<button class="sbc-link" data-list="${id}">${all ? L('ver menos', 'show less') : L(`ver todos (${list.length})`, `show all (${list.length})`)}</button>` : ''}`;
       };

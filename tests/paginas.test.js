@@ -59,7 +59,7 @@ test('nome com </script> não quebra a página de exportação', () =>
   assert.ok(!s.scriptJson('</script>').includes('</')));
 
 // Roda o script inteiro numa página simulada, com a Steam falsa.
-async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {}, orders = [], inventory = [], second = false, sets = null, wallet = 'R$ 1,03', fail = () => null, owned = 130, ready = true, craft = () => ({ ok: true, status: 200, text: async () => '{"Badge":{}}' }) } = {}) {
+async function app({ noBids = [], rateLimit = false, xp = '33,439', trade = false, saved = {}, search = null, latest = '', many = '', book = {}, orders = [], inventory = [], second = false, sets = null, wallet = 'R$ 1,03', fail = () => null, owned = 130, ready = true, craft = () => ({ ok: true, status: 200, text: async () => '{"Badge":{}}' }) } = {}) {
   const html = `<script>g_steamID = "76561198000000009";</script><div id="global_actions"><a class="user_avatar" href="https://steamcommunity.com/id/eu/"></a></div><a id="header_wallet_balance">${wallet}</a>
     <div class="profile_xp_block"><span class="friendPlayerLevelNum">76</span><span class="profile_xp_block_xp">XP ${xp}</span></div>
     <div class="profile_badges_header"></div>${row(10, 'Pronto', 2, 2)}${row(20, 'Barato', 1, 2)}${trade ? row(40, 'Repetidas', 1, 2) : ''}${many}
@@ -122,7 +122,7 @@ async function app({ rateLimit = false, xp = '33,439', trade = false, saved = {}
         { category: 'item_class', internal_name: cls }, { category: 'cardborder', internal_name: 'cardborder_0' }] } }));
     }
     const p = book[hash] || { '20-D': 25, '30-E': 90 }[hash] || 40;
-    return ok(JSON.stringify({ data: { success: true, data: { rgCompactSellOrders: [p, 50], rgCompactBuyOrders: [p - 2, 5], eCurrency: 7 } } }));
+    return ok(JSON.stringify({ data: { success: true, data: { rgCompactSellOrders: [p, 50], rgCompactBuyOrders: noBids.includes(hash) ? [] : [p - 2, 5], eCurrency: 7 } } }));
   };
   w.open = (u) => opened.push(u);
   w.GM_setValue = (k, v) => (store[k] = JSON.parse(JSON.stringify(v)));
@@ -1128,17 +1128,17 @@ test('gemas: junta cópias e ignora cartas e o que não vira gema', () => {
 
 test('aba Gemas: compara, guarda as gemas por jogo e não envia nada', async () => {
   const inv = gemInventory([['60-Fundo', 3, 1], ['60-Outro', 4, 1], ['61-Raro <b>', 3, 1], ['62-Pago', 4, 1], ['753-Gems', 7, 0, false, 1061]]);
-  const prices = { '60-Fundo': [37, 9], '60-Outro': [36, 9], '61-Raro <b>': [174, 0], '62-Pago': [70, 5] };
+  const prices = { '60-Fundo': [37], '60-Outro': [18], '61-Raro <b>': [174], '62-Pago': [80] };
   const goo = { 60: 100, 61: 10, 62: 10 };
   const reply = (v) => ({ ok: true, status: 200, text: async () => JSON.stringify(v) });
   const fail = (url) => {
     if (url.pathname.startsWith('/inventory/')) return reply(inv);
     if (url.pathname.startsWith('/auction/')) return reply({ success: 1, goo_value: String(goo[url.searchParams.get('appid')]) });
-    if (url.searchParams.get('q') === 'Search') return reply({ data: { total_count: 4, results: Object.entries(prices).map(([strHash, [c, cBuyOrders]]) => ({ strHash, cBuyOrders, strMinSellSubtotal: `R$${(c / 100).toFixed(2)}` })) } });
+    if (url.searchParams.get('q') === 'Search') return reply({ data: { total_count: 4, results: Object.entries(prices).map(([strHash, [c]]) => ({ strHash, cBuyOrders: 0, strMinSellSubtotal: `R$${(c / 100).toFixed(2)}` })) } });
     return null;
   };
-  const book = { '753-Sack of Gems': 360, '62-Pago': 70 };
-  const a = await app({ fail, book, saved: { sbc_tab: 'gems' }, ready: false });
+  const book = { '753-Sack of Gems': 360, '62-Pago': 70, '61-Raro <b>': 174 };
+  const a = await app({ fail, book, noBids: ['61-Raro <b>'], saved: { sbc_tab: 'gems' }, ready: false });
   assert.equal(a.calls.filter((u) => u.includes('/market/') || u.includes('/inventory/')).length, 0, 'só começa com o clique');
   a.click('[data-act=gems]');
   await a.until(() => /Comparar de novo/.test(a.text()));
@@ -1150,7 +1150,7 @@ test('aba Gemas: compara, guarda as gemas por jogo e não envia nada', async () 
   assert.match(a.text(), /Você tem 1\.061 gemas soltas/);
   const goos = a.calls.filter((u) => u.includes('goovalue')).length;
   assert.equal(goos, 3, 'uma consulta por jogo');
-  assert.equal(a.calls.filter((u) => u.includes('orderbook')).length, 2, 'só o saco e o item com comprador que ganharia das gemas');
+  assert.equal(a.calls.filter((u) => u.includes('orderbook')).length, 3, 'só o saco e os itens em que a venda pode ganhar das gemas');
   a.click('[data-act=gems]');
   await a.until(() => !a.d.querySelector('.sbc-busy').textContent);
   assert.equal(a.calls.filter((u) => u.includes('goovalue')).length, goos, 'as gemas ficam guardadas');

@@ -52,7 +52,7 @@ function fake(lang, shot, version) {
     const price = (id, i) => known[id][1] + ((i * 7) % 5);
     const [first, second] = JSON.parse(url.searchParams.get('qp'));
     if (shot === 'gemas') {
-      if (url.searchParams.get('q') === 'Search') return ok({ data: { total_count: 6, results: Object.entries(extras).map(([strHash, x]) => ({ strHash, strMinSellSubtotal: `R$ ${(x[3] / 100).toFixed(2)}`, cBuyOrders: x[4] ? 9 : 0 })) } });
+      if (url.searchParams.get('q') === 'Search') return ok({ data: { total_count: 6, results: Object.entries(extras).map(([strHash, x]) => ({ strHash, strMinSellSubtotal: `R$ ${(x[3] / 100).toFixed(2)}` })) } });
       const [, , , low, high] = extras[second] || [0, 0, 0, 360, 358];
       return ok({ data: { success: true, data: { rgCompactSellOrders: [low, 50], rgCompactBuyOrders: high ? [high, 50] : [], eCurrency: 7 } } });
     }

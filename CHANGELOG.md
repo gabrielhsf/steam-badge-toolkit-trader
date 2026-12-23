@@ -4,6 +4,9 @@
 
 O que mudou para quem usa o script, da versão mais nova para a mais antiga. As versões até a 5.18.2 saíram em 22/12/2026.
 
+## 5.21.1
+- Corrigido: a aba **Gemas** dizia "sem comprador" em todos os itens, mesmo quando havia ordens de compra abertas.
+
 ## 5.21.0
 - Nova aba **Gemas:** compara quanto os seus fundos e emoticons valem em gemas e quanto você recebe vendendo. Só compara, não converte nem vende.
 
