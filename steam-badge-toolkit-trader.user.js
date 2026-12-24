@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.24.0
+// @version      5.24.1
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -29,7 +29,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.24.0';
+  const VERSION = '5.24.1';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -62,6 +62,7 @@
   const GEMS = '753-Gems';
   const GEM_SACK = '753-Sack of Gems';
   const ITEMS_PER_BID = 50; // compradores por consulta: com 100, a página da Steam falha bem mais
+  const BID_ROUNDS = 6; // tentativas para os blocos que a Steam não respondeu
   const SHORT_LIST = 5; // linhas mostradas antes de "ver todos"
   const EARLY_CHECKS = 6; // preços a conferir, no máximo, para liberar a compra antes do fim da busca
   const ITEMS_PER_PURCHASE = 100; // a Steam recusa mais de 100 cartas diferentes por página
@@ -1303,17 +1304,26 @@
   const chunks = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
   // Maior comprador de muitos itens com poucas consultas. O que a Steam não respondeu fica fora do resultado.
-  async function loadBids(hashes, onProgress) {
+  // A página costuma falhar por alguns segundos e voltar: só os blocos que falharam são pedidos de novo.
+  async function loadBids(hashes, onProgress = () => {}) {
     const out = new Map();
-    await runBatches(chunks(hashes, ITEMS_PER_BID), async (group) => {
-      const url = buildMultisellUrls(group.map((hash) => ({ hash, qty: 1 })), 'x')[0].replace(/&sbc=x$/, '');
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        if (attempt) await sleep(1000);
-        const bids = multisellBids(await fetchDoc(url));
+    const groups = chunks(hashes, ITEMS_PER_BID);
+    let left = groups;
+    let done = 0;
+    for (let round = 0; left.length && round < BID_ROUNDS; round += 1) {
+      if (round) await sleep(1000);
+      const failed = [];
+      await runBatches(left, async (group) => {
+        const bids = await fetchDoc(buildMultisellUrls(group.map((hash) => ({ hash, qty: 1 })), 'x')[0].replace(/&sbc=x$/, '')).then(multisellBids).catch((e) => {
+          if (e instanceof BlockedError) throw e;
+          return new Map();
+        });
         bids.forEach((v, hash) => out.set(hash, v));
-        if (bids.size) return;
-      }
-    }, onProgress);
+        if (!bids.size) failed.push(group);
+        else onProgress((done += 1), groups.length);
+      });
+      left = failed;
+    }
     return out;
   }
 
@@ -4236,7 +4246,8 @@
             cards: hasAllPrices({ id }) ? [...gameCache.get(id).prices.values()] : [] });
         });
         // O que parece lucro é conferido nas ofertas abertas, uma a uma.
-        await runBatches(rows.filter((r) => r.profit.now > 0 || !r.asked), async (r) => {
+        // Comprador paga sempre menos que o menor anúncio: sem lucro anunciando, não há o que conferir.
+        await runBatches(rows.filter((r) => r.profit.now > 0 || (!r.asked && r.profit.later > 0)), async (r) => {
           if (st.stop) return;
           const real = await loadBook(r.hash);
           if (!real) return;

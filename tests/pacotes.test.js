@@ -31,7 +31,7 @@ test('pacote: custo usa as gemas da pessoa pelo valor de venda e as que faltam p
 });
 
 // Página de criação de pacotes simulada. pacote: [nome, gemas, menor venda, valor na página de venda, maior ordem]
-async function app({ sells = true, status = 200, over = {} } = {}) {
+async function app({ sells = true, status = 200, over = {}, flaky = 0 } = {}) {
   const packs = { 10: ['Bom <b>', '400', 300, 280, 280], 11: ['Falso', '400', 200, 220, 0], 12: ['Caro', '1200', 90, 80, 80], 13: ['Sumiu', '1200', 0, 0, 0], ...over };
   const html = '<script>g_steamID = "76561198000000009";</script><a id="header_wallet_balance">R$ 5,00</a><div class="booster_creator_area"></div>';
   const w = new JSDOM(html, { url: 'https://steamcommunity.com/tradingcards/boostercreator/', runScripts: 'outside-only' }).window;
@@ -50,6 +50,7 @@ async function app({ sells = true, status = 200, over = {} } = {}) {
     if (url.pathname === '/market/multisell') {
       const hashes = url.searchParams.getAll('items[]');
       const wallet = 'g_rgWalletInfo = {"wallet_fee_minimum":"6","wallet_fee_percent":"0.05","wallet_publisher_fee_percent_default":"0.10","wallet_market_minimum":"6"};';
+      if (flaky && hashes.some(find)) { flaky -= 1; return reply('<div id="message"><h3>There was a problem</h3></div>'); }
       return reply(`${wallet}<table>${sells ? hashes.filter(find).map((h) => line(h, packs[find(h)][3])).join('') : ''}</table>`);
     }
     if (url.pathname === '/market/priceoverview/') return reply({ success: true, volume: '1,014' });
@@ -107,11 +108,19 @@ test('painel de pacotes: separa por lucro, não acredita no comprador inventado 
   assert.equal(a.posts.length, 0);
 });
 
-test('painel de pacotes: se a página de venda falhar, consulta um a um', async () => {
+test('painel de pacotes: insiste quando a página de venda falha por alguns segundos', async () => {
+  const a = await app({ flaky: 3 });
+  a.d.querySelector('[data-act=load]').click();
+  await a.until(/Comparar de novo/);
+  assert.equal(a.calls.filter((u) => u.includes('orderbook')).length, 2, 'não precisa ler um a um');
+  assert.deepEqual(a.names(), ['Bom <b>']);
+});
+
+test('painel de pacotes: se a página de venda não voltar, lê um a um só o que pode dar lucro', async () => {
   const a = await app({ sells: false });
   a.d.querySelector('[data-act=load]').click();
   await a.until(/Comparar de novo/);
-  assert.equal(a.calls.filter((u) => u.includes('orderbook')).length, 4);
+  assert.equal(a.calls.filter((u) => u.includes('orderbook')).length, 3);
   assert.deepEqual(a.names(), ['Bom <b>']);
 });
 

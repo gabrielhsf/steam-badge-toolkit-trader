@@ -4,6 +4,9 @@
 
 What changed for people using the script, newest version first. Versions up to 5.18.2 came out on December 22, 2026.
 
+## 5.24.1
+- Faster **packs** panel and **Gems** tab when Steam fails for a few seconds: the script only retries the part that failed, instead of reading the items one by one.
+
 ## 5.24.0
 - On the **trade offers** page, each open offer gets a summary: what you give, what you get and how much each side is worth. It warns you when the trade breaks a complete set, takes your last copy of a card or is worth less than what you give. It only warns: accepting or declining is still up to you.
 - The script now runs on one more Steam page, `tradeoffers`.

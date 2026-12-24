@@ -4,6 +4,9 @@
 
 O que mudou para quem usa o script, da versão mais nova para a mais antiga. As versões até a 5.18.2 saíram em 22/12/2026.
 
+## 5.24.1
+- Painel de **pacotes** e aba **Gemas** mais rápidos quando a Steam falha por alguns segundos: o script insiste só na parte que falhou, em vez de ler os itens um a um.
+
 ## 5.24.0
 - Na página de **propostas de troca**, cada proposta em aberto ganha um resumo: o que você dá, o que recebe e quanto vale cada lado. Avisa quando a troca desfaz um set pronto, leva a sua última cópia de uma carta ou vale menos do que você entrega. Só avisa: aceitar ou recusar continua com você.
 - O script passa a funcionar em mais uma página da Steam, `tradeoffers`.
