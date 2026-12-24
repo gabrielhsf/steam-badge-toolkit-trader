@@ -4,6 +4,9 @@
 
 What changed for people using the script, newest version first. Versions up to 5.18.2 came out on December 22, 2026.
 
+## 5.24.2
+- **Packs** panel and **Gems** tab: when Steam takes long to recover, the script gives up on the bulk request sooner and reads the items one by one, which finishes earlier.
+
 ## 5.24.1
 - Faster **packs** panel and **Gems** tab when Steam fails for a few seconds: the script only retries the part that failed, instead of reading the items one by one.
 

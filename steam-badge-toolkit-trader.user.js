@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.24.1
+// @version      5.24.2
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -29,7 +29,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.24.1';
+  const VERSION = '5.24.2';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -62,7 +62,9 @@
   const GEMS = '753-Gems';
   const GEM_SACK = '753-Sack of Gems';
   const ITEMS_PER_BID = 50; // compradores por consulta: com 100, a página da Steam falha bem mais
-  const BID_ROUNDS = 6; // tentativas para os blocos que a Steam não respondeu
+  // Itens pouco consultados costumam falhar na primeira vez e responder na segunda ou terceira.
+  // Quando nem assim respondem, a falha pode passar de 20 segundos: ler um a um termina antes.
+  const BID_ROUNDS = 3;
   const SHORT_LIST = 5; // linhas mostradas antes de "ver todos"
   const EARLY_CHECKS = 6; // preços a conferir, no máximo, para liberar a compra antes do fim da busca
   const ITEMS_PER_PURCHASE = 100; // a Steam recusa mais de 100 cartas diferentes por página

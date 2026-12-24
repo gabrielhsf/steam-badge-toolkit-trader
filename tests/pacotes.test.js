@@ -109,7 +109,7 @@ test('painel de pacotes: separa por lucro, não acredita no comprador inventado 
 });
 
 test('painel de pacotes: insiste quando a página de venda falha por alguns segundos', async () => {
-  const a = await app({ flaky: 3 });
+  const a = await app({ flaky: 2 });
   a.d.querySelector('[data-act=load]').click();
   await a.until(/Comparar de novo/);
   assert.equal(a.calls.filter((u) => u.includes('orderbook')).length, 2, 'não precisa ler um a um');

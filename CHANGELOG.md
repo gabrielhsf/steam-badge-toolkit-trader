@@ -4,6 +4,9 @@
 
 O que mudou para quem usa o script, da versão mais nova para a mais antiga. As versões até a 5.18.2 saíram em 22/12/2026.
 
+## 5.24.2
+- Painel de **pacotes** e aba **Gemas**: quando a Steam demora a voltar, o script desiste mais cedo da consulta em bloco e lê os itens um a um, o que termina antes.
+
 ## 5.24.1
 - Painel de **pacotes** e aba **Gemas** mais rápidos quando a Steam falha por alguns segundos: o script insiste só na parte que falhou, em vez de ler os itens um a um.
 
