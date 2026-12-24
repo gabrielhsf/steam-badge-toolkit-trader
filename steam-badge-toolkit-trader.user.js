@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.21.1
+// @version      5.22.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.21.1';
+  const VERSION = '5.22.0';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -537,8 +537,11 @@
       const args = (d?.owner_actions || []).map((x) => String(x.link).match(/GetGooValue\(\s*[^,]+,\s*[^,]+,\s*'?(\d+)'?\s*,\s*'?(\d+)'?\s*,\s*'?(\d+)/)).find(Boolean);
       if (!kind || !args) return;
       const key = `${d.market_hash_name}|${d.marketable ? 1 : 0}`;
-      const item = out.get(key) || { key, hash: d.market_hash_name, name: d.name || d.market_hash_name, game: tag('Game')?.localized_tag_name || '', appid: args[1], type: args[2], border: args[3], kind, marketable: !!d.marketable, assetid: a.assetid, qty: 0 };
-      item.qty += Number(a.amount) || 1;
+      const item = out.get(key) || { key, hash: d.market_hash_name, name: d.name || d.market_hash_name, game: tag('Game')?.localized_tag_name || '', appid: args[1], type: args[2], border: args[3], kind, marketable: !!d.marketable, assetid: a.assetid, assetids: [], qty: 0 };
+      const amount = Number(a.amount) || 1;
+      item.qty += amount;
+      // A Steam converte um item por vez: pilhas ficam só na comparação.
+      if (amount === 1) item.assetids.push(a.assetid);
       out.set(key, item);
     });
     return [...out.values()];
@@ -554,6 +557,18 @@
     const stuck = sell > 0 && sell <= fees.lowest;
     const best = now > gems ? 'now' : later > gems && !stuck ? 'later' : 'gems';
     return { gems, now, later, stuck, best };
+  }
+
+  // Itens que a pessoa quer ver, já comparados. Em `spare`, guarda uma cópia de cada, de preferência a que não pode ser vendida.
+  function gemView(list, { kind = 'all', spare = false } = {}, sack, fees) {
+    const kept = new Map();
+    list.forEach((x) => (kept.has(x.hash) && x.marketable) || kept.set(x.hash, x.key));
+    return list.filter((x) => kind === 'all' || x.kind === kind).flatMap((x) => {
+      const qty = x.qty - (spare && kept.get(x.hash) === x.key ? 1 : 0);
+      if (qty < 1) return [];
+      const item = { ...x, qty, bid: x.book ? quickPrice(x.book, qty) || 0 : 0 };
+      return [{ ...item, ...gemVerdict(item, sack, fees) }];
+    });
   }
 
   function parseFees(html) {
@@ -1770,6 +1785,11 @@
     #sbc_panel .sbc-summary table{table-layout:fixed}
     #sbc_panel .sbc-summary th:first-child{width:50%}
     #sbc_panel .sbc-summary th:nth-child(2){width:12%}
+    #sbc_panel .sbc-summary .sbc-pick th:first-child{width:34px}
+    #sbc_panel .sbc-summary .sbc-pick th:nth-child(2){width:36%}
+    #sbc_panel .sbc-summary .sbc-pick th:nth-child(3){width:16%}
+    #sbc_panel .sbc-pick td input[type=number]{width:52px;font-size:13px}
+    #sbc_panel .sbc-filters{padding-top:0}
     #sbc_panel h3{font-size:14px;font-weight:400;color:#fff;margin:16px 0 0}
     #sbc_panel .sbc-warn{color:#f0b070}
     #sbc_panel .sbc-muted{color:#8f98a0}
@@ -2042,7 +2062,12 @@
     const money = (cents) => formatLike(profile.balance || 'R$ 0,00', cents);
     const st = {
       tab: ['trades', 'gems'].includes(GM_getValue('sbc_tab')) ? GM_getValue('sbc_tab') : 'level',
-      gems: null, // { list, sack, owned, unread }: comparação dos fundos e emoticons
+      gems: null, // { list, sack, sackBid, at, owned, unread }: comparação dos fundos e emoticons
+      gemKind: 'all',
+      gemSpare: false,
+      gemPicks: {}, // item -> { on, qty }
+      gemNote: '',
+      grind: null, // itens a converter, à espera do segundo clique
       tried: new Map(),
       botsTotal: Infinity,
       soloSearched: false,
@@ -2489,20 +2514,31 @@
         <p><button class="sbc-main" data-act="craftgo" ${off || (sets ? '' : 'disabled')}>${sets === 1 ? L('Criar 1 insígnia', 'Craft 1 badge') : L(`Criar ${sets} insígnias`, `Craft ${sets} badges`)}</button>
         <button data-act="craftclose" ${off}>${L('Cancelar', 'Cancel')}</button></p></div>`;
     }
+    const profileUrl = () => new URL(document.querySelector('#global_actions a.user_avatar').href, location.href).href.replace(/\/$/, '');
+    const sessionId = () => {
+      if (!unsafeWindow.g_sessionID) throw new Error('Sessão não encontrada');
+      return unsafeWindow.g_sessionID;
+    };
+    async function postProfile(action, params) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 30000);
+      try {
+        const res = await fetch(`${profileUrl()}/${action}/`, {
+          method: 'POST', credentials: 'include', signal: ctrl.signal,
+          body: new URLSearchParams({ ...params, sessionid: sessionId() }),
+        });
+        if (res.status === 429) throw new BlockedError('A Steam limitou as consultas.');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return JSON.parse(await res.text());
+      } finally {
+        clearTimeout(timer);
+      }
+    }
     async function craftOne(badge, sets) {
       const args = craftArgs(await fetchDoc(badge.pageUrl), badge);
       if (!args) return 0;
       const levels = Math.min(sets, args.levels);
-      const base = new URL(document.querySelector('#global_actions a.user_avatar').href, location.href).href.replace(/\/$/, '');
-      const session = unsafeWindow.g_sessionID;
-      if (!session) throw new Error('Sessão não encontrada');
-      const res = await fetch(`${base}/ajaxcraftbadge/`, {
-        method: 'POST', credentials: 'include',
-        body: new URLSearchParams({ appid: args.appid, series: args.series, border_color: args.border, levels: String(levels), sessionid: session }),
-      });
-      if (res.status === 429) throw new BlockedError('A Steam limitou as consultas.');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = JSON.parse(await res.text());
+      const data = await postProfile('ajaxcraftbadge', { appid: args.appid, series: args.series, border_color: args.border, levels: String(levels) });
       return data && data.Badge ? levels : 0;
     }
     async function craftAll() {
@@ -2645,6 +2681,7 @@
 
     // Cartas do grupo que dá para vender: fora as prometidas em propostas abertas e as que o Mercado não aceita.
     const sellList = (key) => {
+      if (st.sell?.items) return st.sell.items;
       const promised = {};
       sentOffers().forEach((o) => o.swaps.forEach((w) => (promised[w.give.hash] = (promised[w.give.hash] || 0) + 1)));
       return summary()[key].flatMap((b) => b.cards.map((c) => ({
@@ -2664,12 +2701,16 @@
       return { ...c, qty, price, gets, on: !!pick.on && price !== null };
     });
 
-    // Fundos e emoticons: quanto valem em gemas e à venda. Só compara, nunca converte nem vende.
+    // Fundos e emoticons: quanto valem em gemas e à venda.
     async function loadGems() {
       st.error = '';
       st.stop = false;
       st.searching = true;
       st.gems = null;
+      st.gemPicks = {};
+      st.gemNote = '';
+      st.grind = null;
+      if (st.sell?.items) st.sell = null;
       st.busy = L('Lendo o inventário...', 'Reading your inventory...');
       render();
       const count = (label) => (done, total) => showBusy(`${label}: ${done} ${L('de', 'of')} ${total}`);
@@ -2684,7 +2725,9 @@
         const sample = items.find((x) => x.marketable);
         if (sample && !st.fees)
           st.fees = await request(buildMultisellUrls([{ hash: sample.hash, qty: 1 }], 'x')[0].replace(/&sbc=x$/, '')).then(parseFees).catch(soft) || null;
+        priceCache.delete(GEM_SACK); // o valor do saco é sempre o de agora
         const sackBid = quickPrice(await loadBook(GEM_SACK), 1);
+        const at = Date.now();
         if (items.length && (!st.fees || !sackBid)) throw new Error('Taxas ou preço das gemas não lidos');
         const sack = items.length ? receivedFrom(sackBid, st.fees) : 0;
 
@@ -2709,19 +2752,19 @@
         }
 
         const list = items.filter((x) => x.appid in goo && priced.has(x.appid))
-          .map((x) => ({ ...x, goo: goo[x.appid], sell: prices.get(x.hash) || 0, bid: 0 }));
+          .map((x) => ({ ...x, goo: goo[x.appid], sell: prices.get(x.hash) || 0 }));
         // Toda ordem de compra aberta fica abaixo da menor venda, senão já teria sido atendida.
         // Só vale consultar quando ainda sobra espaço para ela ganhar das gemas.
         const bids = list.filter((x) => x.marketable && (!x.sell || (x.sell > st.fees.lowest && receivedFrom(x.sell - 1, st.fees) > (x.goo * sack) / 1000)));
         await runBatches(bids, async (x) => {
           if (st.stop) return;
           const book = await loadBook(x.hash);
-          x.bid = quickPrice(book, x.qty) || 0;
+          x.book = book;
           x.sell = book?.sell[0]?.[0] || x.sell;
           x.checked = true;
         }, count(L('Procurando compradores', 'Looking for buyers')));
-        const done = list.filter((x) => !bids.includes(x) || x.checked).map((x) => ({ ...x, ...gemVerdict(x, sack, st.fees) }));
-        st.gems = { list: done, sack, owned, unread: items.length - done.length };
+        const done = list.filter((x) => !bids.includes(x) || x.checked);
+        st.gems = { list: done, sack, sackBid, at, owned, unread: items.length - done.length };
       } catch (e) {
         st.error = e instanceof SessionError ? sessionText() : e instanceof BlockedError
           ? L('A Steam limitou as consultas. Espere alguns minutos e tente de novo; as gemas já lidas ficam guardadas.', 'Steam limited the requests. Wait a few minutes and try again; gem values already read are kept.')
@@ -2732,12 +2775,112 @@
       render();
     }
 
+    const gemRows = (best) => (st.gems ? gemView(st.gems.list, { kind: st.gemKind, spare: st.gemSpare }, st.gems.sack, st.fees) : [])
+      .filter((x) => !best || x.best === best).sort((a, b) => b[b.best] * b.qty - a[a.best] * a.qty)
+      .map((x) => {
+        const pick = st.gemPicks[x.key] || {};
+        const max = x.best === 'gems' ? Math.min(x.qty, x.assetids.length) : x.qty;
+        return { ...x, max, take: Math.min(max, Math.max(1, pick.qty || max)), on: !!pick.on && max > 0 };
+      });
+    const plural = (n) => `${n.toLocaleString(locale())} ${n === 1 ? L('item', 'item') : L('itens', 'items')}`;
+    const gemCount = (n) => `${n.toLocaleString(locale())} ${n === 1 ? L('gema', 'gem') : L('gemas', 'gems')}`;
+
+    function openGemSell(best) {
+      const items = gemRows(best).filter((x) => x.on).map((x) => ({ hash: x.hash, label: `${x.game} - ${x.name}`, qty: x.take, max: x.take }));
+      if (items.length) openSell(best, items);
+    }
+
+    function openGrind() {
+      const items = gemRows('gems').filter((x) => x.on);
+      if (!items.length) return;
+      st.error = '';
+      st.gemNote = '';
+      // As primeiras cópias ficam: a conversão pega do fim da lista.
+      st.grind = items.map((x) => ({ key: x.key, name: x.name, game: x.game, appid: x.appid, goo: x.goo, take: x.take, ids: x.assetids.slice(-x.take) }));
+      render();
+    }
+
+    // Converte um item por vez, só depois do segundo clique. Sem resposta clara, para e não repete.
+    async function grindAll() {
+      const todo = st.grind;
+      if (!todo || st.searching) return;
+      const total = sum(todo.map((x) => x.ids.length));
+      let count = 0;
+      let gems = 0;
+      let changed = false;
+      st.error = '';
+      st.stop = false;
+      st.searching = true;
+      const progress = () => `${L('Transformando em gemas:', 'Turning into gems:')} ${count} ${L('de', 'of')} ${total}`;
+      st.busy = progress();
+      render();
+      try {
+        for (const x of todo) {
+          if (st.stop) break;
+          const args = { appid: x.appid, contextid: '6' };
+          // O valor mostrado na confirmação precisa ser o que a Steam paga agora.
+          const now = JSON.parse(await request(`${profileUrl()}/ajaxgetgoovalue/?${new URLSearchParams({ sessionid: sessionId(), ...args, assetid: x.ids[0] })}`));
+          if (Number(now?.goo_value) !== x.goo) {
+            changed = true;
+            throw new Error('Valor em gemas mudou');
+          }
+          for (const id of x.ids) {
+            if (st.stop) break;
+            const data = await postProfile('ajaxgrindintogoo', { ...args, assetid: id, goo_value_expected: String(x.goo) });
+            if (!data || (data.success !== undefined && Number(data.success) !== 1)) throw new Error('Conversão recusada');
+            count += 1;
+            gems += x.goo;
+            const item = st.gems.list.find((i) => i.key === x.key);
+            item.qty -= 1;
+            item.assetids = item.assetids.filter((i) => i !== id);
+            item.assetid = item.assetids[0] || item.assetid;
+            showBusy(progress());
+            await sleep(500);
+          }
+        }
+        st.gems.list = st.gems.list.filter((x) => x.qty > 0);
+        st.gems.owned += gems;
+      } catch (e) {
+        // O último item pode ter sido convertido ou não: a lista precisa ser lida de novo.
+        st.gems = null;
+        if (changed) {
+          const goo = GM_getValue('sbc_goo') || {};
+          todo.forEach((x) => delete goo[x.appid]);
+          GM_setValue('sbc_goo', goo);
+        }
+        st.error = changed
+          ? L('O valor em gemas de um item mudou, e a conversão parou antes dele. Compare de novo para ver o valor atual.', 'The gem value of an item changed, and converting stopped before it. Compare again to see the current value.')
+          : e instanceof SessionError ? sessionText()
+            : L('A Steam não respondeu direito e a conversão parou. Compare de novo para ver o que ainda está no inventário.', 'Steam did not answer properly and converting stopped. Compare again to see what is still in your inventory.');
+      }
+      st.gemNote = count
+        ? L(`${plural(count)} ${count === 1 ? 'virou' : 'viraram'} ${gemCount(gems)}.`, `${plural(count)} turned into ${gemCount(gems)}.`)
+        : L('Nenhuma conversão foi confirmada.', 'No conversion was confirmed.');
+      st.grind = null;
+      st.gemPicks = {};
+      st.searching = false;
+      st.busy = '';
+      render();
+    }
+
+    function grindHtml() {
+      const count = sum(st.grind.map((x) => x.take));
+      const gems = sum(st.grind.map((x) => x.take * x.goo));
+      return `<div class="sbc-summary"><h3>${L('Confira o que vai virar gemas', 'Check what will be turned into gems')}</h3>
+        <table><tr><th>${L('Item', 'Item')}</th><th>${L('Quantidade', 'Quantity')}</th><th class="sbc-num">${L('Gemas', 'Gems')}</th></tr>${st.grind.map((x) => `<tr>
+          <td>${escapeHtml(x.name)}<div class="sbc-muted">${escapeHtml(x.game)}</div></td><td>${x.take}</td><td class="sbc-num">${(x.take * x.goo).toLocaleString(locale())}</td></tr>`).join('')}</table>
+        <p class="sbc-warn">${L('Isso não pode ser desfeito. O script não sabe quais fundos e emoticons você usa no perfil: confira se algum deles está na lista.', 'This cannot be undone. The script does not know which backgrounds and emoticons you use on your profile: check that none of them is on the list.')}</p>
+        ${st.searching ? '' : `<div class="sbc-foot"><b>${plural(count)}, ${gemCount(gems)}, ${money(Math.round((gems * st.gems.sack) / 1000))}</b>
+          <button data-act="grindclose">${L('Voltar à lista', 'Back to the list')}</button>
+          <button class="sbc-main" data-act="grindgo">${L(`Transformar ${plural(count)} em gemas`, `Turn ${plural(count)} into gems`)}</button></div>`}</div>`;
+    }
+
     function gemsHtml() {
       const g = st.gems;
       const off = st.busy && !st.auto ? 'disabled' : '';
-      const of = (best) => (g ? g.list.filter((x) => x.best === best).sort((a, b) => b[best] * b.qty - a[best] * a.qty) : []);
+      const rows = gemRows();
+      const of = (best) => rows.filter((x) => x.best === best);
       const total = (list, key) => sum(list.map((x) => x.qty * x[key]));
-      const amount = (list) => sum(list.map((x) => x.qty));
       const cash = (v) => money(Math.round(v));
       const groups = [
         ['gems', L('Valem mais em gemas', 'Worth more as gems'), L('Nenhum item vale mais em gemas.', 'No item is worth more as gems.')],
@@ -2749,39 +2892,54 @@
         if (!list.length) return `<h3>${title}</h3><p class="sbc-muted">${empty}</p>`;
         const id = `gems-${key}`;
         const all = st.openLists.has(id);
-        const n = amount(list);
-        return `<h3 class="sbc-listhead">${title}: ${n} ${n === 1 ? L('item', 'item') : L('itens', 'items')}, ${cash(total(list, key))}</h3>
+        const chosen = list.filter((x) => x.on);
+        const n = sum(chosen.map((x) => x.take));
+        const free = list.filter((x) => x.max > 0);
+        const label = key === 'gems' ? L('Transformar em gemas', 'Turn into gems') : L('Vender', 'Sell');
+        const value = sum(chosen.map((x) => x.take * x[key]));
+        return `<h3 class="sbc-listhead">${title}: ${plural(sum(list.map((x) => x.qty)))}, ${cash(total(list, key))}</h3>
           ${key === 'later' ? `<p class="sbc-muted">${L('Sem comprador que pague mais que as gemas agora. O valor é o do menor anúncio, e pode demorar ou não vender.', 'No buyer pays more than the gems right now. The amount is that of the lowest listing, and it may take long or never sell.')}</p>` : ''}
-          <table><tr><th>${L('Item', 'Item')}</th><th>${L('Quantidade', 'Quantity')}</th><th class="sbc-num">${L('Em gemas', 'As gems')}</th><th class="sbc-num">${L('Vendendo agora', 'Selling now')}</th><th class="sbc-num">${L('Anunciando', 'Listing')}</th></tr>${(all ? list : list.slice(0, SHORT_LIST)).map((x) => `<tr>
+          <table class="sbc-pick"><tr><th><input type="checkbox" data-gemall="${key}" aria-label="${L('Selecionar todos', 'Select all')}: ${title}" ${free.length && free.every((x) => x.on) ? 'checked' : ''} ${off}></th><th>${L('Item', 'Item')}</th><th>${L('Quantidade', 'Quantity')}</th><th class="sbc-num">${L('Em gemas', 'As gems')}</th><th class="sbc-num">${L('Vendendo agora', 'Selling now')}</th><th class="sbc-num">${L('Anunciando', 'Listing')}</th></tr>${(all ? list : list.slice(0, SHORT_LIST)).map((x) => `<tr>
+            <td><input type="checkbox" data-gemon="${escapeHtml(x.key)}" aria-label="${label}: ${escapeHtml(x.name)}" ${x.on ? 'checked' : ''} ${off || (x.max ? '' : 'disabled')}></td>
             <td><a href="https://steamcommunity.com/my/inventory/#753_6_${escapeHtml(x.assetid)}" target="_blank">${escapeHtml(x.name)}</a><div class="sbc-muted">${escapeHtml(x.game)}, ${x.kind === 'background' ? L('fundo', 'background') : L('emoticon', 'emoticon')}</div></td>
-            <td>${x.qty}</td>
-            <td class="sbc-num">${cash(x.gems)}<div class="sbc-muted">${x.goo} ${L('gemas', 'gems')}</div></td>
+            <td>${x.max > 1 ? `<input type="number" data-gemqty="${escapeHtml(x.key)}" min="1" max="${x.max}" value="${x.take}" aria-label="${L('Quantidade', 'Quantity')}: ${escapeHtml(x.name)}" ${off}> ${L('de', 'of')} ${x.max}` : x.qty}</td>
+            <td class="sbc-num">${cash(x.gems)}<div class="sbc-muted">${gemCount(x.goo)}</div></td>
             <td class="sbc-num">${!x.marketable ? L('não pode ser vendido', 'cannot be sold') : x.now ? cash(x.now) : (x.checked ? !x.bid : x.stuck) ? L('sem comprador', 'no buyer') : L('menos que as gemas', 'less than the gems')}</td>
             <td class="sbc-num">${!x.marketable ? '' : x.later ? cash(x.later) : L('sem anúncio', 'no listing')}${x.marketable && x.stuck ? `<div class="sbc-muted">${L('no preço mínimo', 'at the lowest price')}</div>` : ''}</td></tr>`).join('')}</table>
-          ${list.length > SHORT_LIST ? `<button class="sbc-link" data-list="${id}">${all ? L('ver menos', 'show less') : L(`ver todos (${list.length})`, `show all (${list.length})`)}</button>` : ''}`;
+          <div class="sbc-foot">${list.length > SHORT_LIST ? `<button class="sbc-link" data-list="${id}">${all ? L('ver menos', 'show less') : L(`ver todos (${list.length})`, `show all (${list.length})`)}</button>` : ''}
+            <span class="sbc-side">${n ? `${plural(n)}, ${cash(value)}` : L('Marque os itens que quiser', 'Check the items you want')}</span>
+            <button ${n ? 'class="sbc-calc"' : 'disabled'} data-act="${key === 'gems' ? 'grind' : `sell-${key}`}" ${off}>${label}</button></div>`;
       };
       const gems = of('gems');
       const stat = (label, value) => `<div class="sbc-stat"><span>${label}</span><strong>${value}</strong></div>`;
+      const time = g ? new Date(g.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : '';
+      const selling = st.sell?.items;
+      const filters = g?.list.length && !st.grind && !selling;
       return `${g?.list.length ? `<div class="sbc-stats sbc-three">
-          ${stat(L('Melhor em gemas', 'Better as gems'), `${sum(gems.map((x) => x.qty * x.goo)).toLocaleString(locale())} ${L('gemas', 'gems')}`)}
+          ${stat(L('Melhor em gemas', 'Better as gems'), gemCount(sum(gems.map((x) => x.qty * x.goo))))}
           ${stat(L('Valor dessas gemas', 'Value of those gems'), cash(total(gems, 'gems')))}
           ${stat(L('Melhor vendendo agora', 'Better selling now'), cash(total(of('now'), 'now')))}</div>` : ''}
-        <div class="sbc-controls"><p class="sbc-muted sbc-help">${L('Compara os seus fundos e emoticons: quanto cada um vale em gemas e quanto você recebe vendendo. Nada é convertido nem vendido.', 'Compares your backgrounds and emoticons: how much each is worth as gems and how much you get by selling. Nothing is converted or sold.')}</p>
+        <div class="sbc-controls"><p class="sbc-muted sbc-help">${g?.list.length
+          ? L(`<b>Saco de 1.000 gemas:</b> o comprador paga ${money(g.sackBid)} e você recebe ${money(g.sack)}, lido às ${time}. É o valor usado na conta. Você tem ${gemCount(g.owned)} ${g.owned === 1 ? 'solta' : 'soltas'}.`, `<b>Sack of 1,000 gems:</b> the buyer pays ${money(g.sackBid)} and you receive ${money(g.sack)}, read at ${time}. This is the value used here. You have ${g.owned.toLocaleString(locale())} loose ${g.owned === 1 ? 'gem' : 'gems'}.`)
+          : L('Compara os seus fundos e emoticons: quanto cada um vale em gemas e quanto você recebe vendendo. Depois, você escolhe o que vender ou transformar em gemas.', 'Compares your backgrounds and emoticons: how much each is worth as gems and how much you get by selling. Then you choose what to sell or turn into gems.')}</p>
           <span class="sbc-busy sbc-muted">${escapeHtml(st.busy)}</span>
           ${st.searching ? `<button data-act="stop">${L('Parar', 'Stop')}</button>` : ''}
-          <button class="sbc-calc" data-act="gems" ${off}>${g ? L('Comparar de novo', 'Compare again') : L('Comparar meus itens', 'Compare my items')}</button></div>
-        <div class="sbc-result">${st.error ? `<p class="sbc-warn">${escapeHtml(st.error)}</p>` : ''}${g && !g.list.length && !g.unread ? `<p>${L('Não há fundos nem emoticons que possam virar gemas no seu inventário.', 'There are no backgrounds or emoticons in your inventory that can become gems.')}</p>` : ''}${g?.unread ? `<p class="sbc-warn">${L(`Ficaram ${g.unread} item(ns) sem comparar. Clique em "Comparar de novo" para completar.`, `${g.unread} item(s) were not compared. Click "Compare again" to finish.`)}</p>` : ''}
-          ${g?.list.length ? `<div class="sbc-summary">${groups.map(table).join('')}
-            <p class="sbc-muted">${L(`Valores já sem as taxas. As gemas só podem ser vendidas em sacos de 1.000, e cada saco rende ${money(g.sack)} agora. Você tem ${g.owned.toLocaleString(locale())} gemas soltas.`, `Amounts already exclude fees. Gems can only be sold in sacks of 1,000, and each sack brings in ${money(g.sack)} now. You have ${g.owned.toLocaleString(locale())} loose gems.`)}</p>
-            <p class="sbc-muted">${L('Para converter, clique no item e use a opção da própria Steam. Virar gemas não pode ser desfeito.', "To convert, click the item and use Steam's own option. Turning items into gems cannot be undone.")}</p></div>` : ''}</div>`;
+          <button class="${g ? '' : 'sbc-calc'}" data-act="gems" ${off}>${g ? L('Comparar de novo', 'Compare again') : L('Comparar meus itens', 'Compare my items')}</button></div>
+        ${filters ? `<div class="sbc-controls sbc-filters">${segHtml('sbc_gemkind', L('Mostrar', 'Show'), [['all', L('Todos', 'All')], ['background', L('Fundos', 'Backgrounds')], ['emoticon', L('Emoticons', 'Emoticons')]].map(([v, text]) => [v, st.gemKind === v, text]), off)}
+          ${segHtml('sbc_gemspare', L('Quantidade', 'Quantity'), [['', !st.gemSpare, L('Todas as cópias', 'All copies')], ['1', st.gemSpare, L('Só repetidos', 'Duplicates only'), L('Guarda uma cópia de cada', 'Keeps one copy of each')]], off)}
+          ${st.gemSpare ? `<span class="sbc-muted">${L('Uma cópia de cada fica guardada e não entra na lista.', 'One copy of each is kept and is not on the list.')}</span>` : ''}</div>` : ''}
+        <div class="sbc-result">${st.error ? `<p class="sbc-warn">${escapeHtml(st.error)}</p>` : ''}${st.gemNote ? `<p><b>${escapeHtml(st.gemNote)}</b></p>` : ''}${g && !g.list.length && !g.unread && !st.gemNote ? `<p>${L('Não há fundos nem emoticons que possam virar gemas no seu inventário.', 'There are no backgrounds or emoticons in your inventory that can become gems.')}</p>` : ''}${g?.unread ? `<p class="sbc-warn">${L(`Ficaram ${g.unread} item(ns) sem comparar. Clique em "Comparar de novo" para completar.`, `${g.unread} item(s) were not compared. Click "Compare again" to finish.`)}</p>` : ''}
+          ${!g?.list.length ? '' : st.grind ? grindHtml() : selling ? sellHtml() : `<div class="sbc-summary sbc-gems">${groups.map(table).join('')}
+            <p class="sbc-muted">${L('Valores já sem as taxas. As gemas só podem ser vendidas em sacos de 1.000.', 'Amounts already exclude fees. Gems can only be sold in sacks of 1,000.')}</p></div>`}</div>`;
     }
 
-    async function openSell(key) {
+    // `items` vem da aba Gemas, já escolhido; sem ele, são as cartas do grupo.
+    async function openSell(key, items) {
       st.error = '';
       st.stop = false;
       st.searching = true;
       st.links = [];
-      st.sell = { key, mode: 'now', picks: {}, books: {}, links: [] };
+      st.sell = { key, items, mode: key === 'now' ? 'quick' : 'now', picks: Object.fromEntries((items || []).map((c) => [c.hash, { on: true }])), books: {}, links: [] };
       st.busy = L('Consultando preços...', 'Checking prices...');
       render();
       try {
@@ -2812,14 +2970,14 @@
       const chosen = cards.filter((c) => c.on);
       const total = sum(chosen.map((c) => c.qty * (c.gets || 0)));
       const count = sum(chosen.map((c) => c.qty));
-      let html = `<div class="sbc-sell"><h3 class="sbc-listhead">${L('Vender cartas', 'Sell cards')} <button data-act="closesell">${L('Voltar à lista', 'Back to the list')}</button></h3>`;
+      let html = `<div class="sbc-sell"><h3 class="sbc-listhead">${st.sell.items ? L('Vender itens', 'Sell items') : L('Vender cartas', 'Sell cards')} <button data-act="closesell">${L('Voltar à lista', 'Back to the list')}</button></h3>`;
       if (st.sell.key === 'useful') html += `<p class="sbc-warn">${L('Estas repetidas ainda podem virar cartas que faltam. Vale tentar a troca com bots antes de vender.', 'These duplicates can still become cards you are missing. Try trading with bots before you sell.')}</p>`;
       if (cards.length) {
         html += `<div class="sbc-sellbar">${segHtml('sbc_sellmode', L('Preço', 'Price'), [['now', st.sell.mode === 'now', L('Menor venda atual', 'Lowest listing')], ['quick', st.sell.mode === 'quick', L('Venda rápida', 'Quick sell')]])}
           <p class="sbc-muted">${st.sell.mode === 'quick'
             ? L('Usa as ordens de compra abertas, contando a quantidade. Tende a vender na hora, por um valor menor.', 'Uses the open buy orders, counting the quantity. It tends to sell right away, for less.')
             : L('Usa o preço da menor venda. Pode demorar até alguém comprar.', 'Uses the price of the lowest listing. It may take a while for someone to buy.')} ${L('Você pode digitar outro preço.', 'You can type another price.')}</p></div>
-          <table><tr><th><input type="checkbox" data-act="sellall" aria-label="${L('Selecionar todas', 'Select all')}" ${cards.some((c) => c.price !== null) && cards.every((c) => c.on || c.price === null) ? 'checked' : ''}></th><th>${L('Carta', 'Card')}</th><th>${L('Quantidade', 'Quantity')}</th><th>${L('Comprador paga', 'Buyer pays')}</th><th class="sbc-num">${L('Você recebe por carta', 'You receive per card')}</th></tr>`;
+          <table><tr><th><input type="checkbox" data-act="sellall" aria-label="${L('Selecionar todas', 'Select all')}" ${cards.some((c) => c.price !== null) && cards.every((c) => c.on || c.price === null) ? 'checked' : ''}></th><th>${st.sell.items ? L('Item', 'Item') : L('Carta', 'Card')}</th><th>${L('Quantidade', 'Quantity')}</th><th>${L('Comprador paga', 'Buyer pays')}</th><th class="sbc-num">${st.sell.items ? L('Você recebe por item', 'You receive per item') : L('Você recebe por carta', 'You receive per card')}</th></tr>`;
         cards.forEach((c) => {
           const h = escapeHtml(c.hash);
           const label = escapeHtml(c.label);
@@ -2829,13 +2987,13 @@
             <td><input type="text" data-sellprice="${h}" value="${c.price === null ? '' : (c.price / 100).toFixed(2).replace('.', L(',', '.'))}" aria-label="${L('Comprador paga', 'Buyer pays')}: ${label}">${c.price === null ? ` <span class="sbc-muted">${!st.sell.books[c.hash] ? L('preço não lido', 'price not read') : st.sell.mode === 'quick' ? L('sem ordens suficientes', 'not enough orders') : L('sem venda atual', 'no listing')}</span>` : ''}</td>
             <td class="sbc-num">${c.gets === null ? L('veja na Steam', 'see on Steam') : money(c.gets)}</td></tr>`;
         });
-        html += `</table><div class="sbc-foot"><b>${count} ${count === 1 ? L('carta', 'card') : L('cartas', 'cards')}${count && st.fees ? `, ${L('você recebe', 'you receive')} ${money(total)}` : ''}</b>
+        html += `</table><div class="sbc-foot"><b>${st.sell.items ? plural(count) : `${count} ${count === 1 ? L('carta', 'card') : L('cartas', 'cards')}`}${count && st.fees ? `, ${L('você recebe', 'you receive')} ${money(total)}` : ''}</b>
           <button class="sbc-main" data-act="sell" ${count ? '' : 'disabled'}>${L('Abrir venda na Steam', 'Open sale on Steam')}</button>${st.sell.links
             .map((u, i) => `<a href="${escapeHtml(u)}" target="_blank">${L('Parte', 'Part')} ${i + 1} ${L('de', 'of')} ${st.sell.links.length}</a>`).join(' ')}</div>
-          <p class="sbc-muted">${L('Valores já sem as taxas da Steam e do jogo, que pesam mais em carta barata. Nada é anunciado até você confirmar na página da Steam. Depois de vender, recarregue esta página.', 'Values already exclude the Steam and game fees, which weigh more on cheap cards. Nothing is listed until you confirm on the Steam page. After selling, reload this page.')}</p>`;
+          <p class="sbc-muted">${L('Valores já sem as taxas da Steam e do jogo, que pesam mais no que é barato. Nada é anunciado até você confirmar na página da Steam.', 'Values already exclude the Steam and game fees, which weigh more on cheap items. Nothing is listed until you confirm on the Steam page.')} ${st.sell.items ? L('Depois de vender, compare de novo.', 'After selling, compare again.') : L('Depois de vender, recarregue esta página.', 'After selling, reload this page.')}</p>`;
       } else html += `<p>${L('Nenhuma carta deste grupo pode ser vendida agora.', 'No card in this group can be sold right now.')}</p>`;
       if (blocked) html += `<p class="sbc-muted">${L(`Ficaram de fora ${blocked} carta(s) que o Mercado não aceita agora ou que estão em propostas de troca abertas.`, `Left out: ${blocked} card(s) that the Market does not accept right now or that are in open trade offers.`)}</p>`;
-      if (rest > 0) html += `<p class="sbc-muted">${L(`Mostrando as primeiras ${MAX_SELL} cartas. Outras ${rest} ficam para a próxima venda.`, `Showing the first ${MAX_SELL} cards. Another ${rest} are left for the next sale.`)}</p>`;
+      if (rest > 0) html += `<p class="sbc-muted">${st.sell.items ? L(`Mostrando os primeiros ${MAX_SELL} itens. Outros ${rest} ficam para a próxima venda.`, `Showing the first ${MAX_SELL} items. Another ${rest} are left for the next sale.`) : L(`Mostrando as primeiras ${MAX_SELL} cartas. Outras ${rest} ficam para a próxima venda.`, `Showing the first ${MAX_SELL} cards. Another ${rest} are left for the next sale.`)}</p>`;
       return `${html}</div>`;
     }
 
@@ -2848,7 +3006,7 @@
 
     function summaryHtml() {
       if (!st.summary) return '';
-      if (st.sell) return sellHtml();
+      if (st.sell && !st.sell.items) return sellHtml();
       const group = (key, title, empty, status) => {
         const list = summary()[key];
         const total = sum(list.map((b) => b.copies));
@@ -3274,7 +3432,13 @@
       } else if (t.name === 'sbc_sellmode') {
         st.sell.mode = t.value;
         Object.values(st.sell.picks).forEach((p) => delete p.price);
-      } else if (t.dataset.act === 'sellall') {
+      } else if (t.name === 'sbc_gemkind') st.gemKind = t.value;
+      else if (t.name === 'sbc_gemspare') st.gemSpare = !!t.value;
+      else if (t.dataset.gemall) {
+        gemRows(t.dataset.gemall).filter((x) => x.max > 0).forEach((x) => (st.gemPicks[x.key] = { ...st.gemPicks[x.key], on: t.checked }));
+      } else if (t.dataset.gemon) st.gemPicks[t.dataset.gemon] = { ...st.gemPicks[t.dataset.gemon], on: t.checked };
+      else if (t.dataset.gemqty) st.gemPicks[t.dataset.gemqty] = { ...st.gemPicks[t.dataset.gemqty], qty: parseInt(t.value, 10) || 0 };
+      else if (t.dataset.act === 'sellall') {
         sellRows().forEach((c) => (st.sell.picks[c.hash] = { ...st.sell.picks[c.hash], on: t.checked }));
       } else if (t.dataset.sellon || t.dataset.sellqty || t.dataset.sellprice) {
         const hash = t.dataset.sellon || t.dataset.sellqty || t.dataset.sellprice;
@@ -3344,6 +3508,12 @@
           render();
         }
       } else if (act === 'gems') loadGems();
+      else if (act === 'grind') openGrind();
+      else if (act === 'grindgo') grindAll();
+      else if (act === 'grindclose') {
+        st.grind = null;
+        render();
+      } else if (act === 'sell-now' || act === 'sell-later') openGemSell(act.slice(5));
       else if (act === 'summary') loadSummary();
       else if (act === 'trades') searchTrades();
       else if (act === 'stop') st.stop = st.budgetStop = true;
@@ -3806,7 +3976,7 @@
     module.exports = {
       xpForLevel, setsForLevel, readySets, maxNewSets, cardsForNewSets, toBook, buyNowPrice,
       orderPrice, unitPrice, newSetCost, planSets, parseMoney, formatLike, buildMultibuyUrls,
-      isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, purchaseRows, purchaseResult, gemItems, gemVerdict, craftArgs, scriptJson,
+      isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, purchaseRows, purchaseResult, gemItems, gemVerdict, gemView, craftArgs, scriptJson,
       cardsOnOrder, parseOrders, applyOrders, spareSummary, cardLines, inventoryGames, quickPrice, receivedFrom, parseFees, marketableCards, buildMultisellUrls, fillMultisell, fitsOffers, arrangeOffers, tradeSets, tradeTargets, nextGroup, losesValue, canBeat, parseSetPrices, otherGames, byLikelyCost, moneyRate, maxedGames, walletTexts, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, parseProfiles, isNewer, reportItems, reportText, reportCsv, withFavorites,
       parseBadgeInfo, fillTrade, searchGroups, lowestCost,
     };

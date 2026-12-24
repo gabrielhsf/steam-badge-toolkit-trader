@@ -4,7 +4,7 @@
 
 Script para a página de insígnias da Steam. Ele mostra quanto falta para o nível que você quer e o caminho mais barato para chegar lá: usar os sets que você já tem, trocar cartas repetidas com bots ou comprar as que faltam. Também ajuda a vender as que sobram. Se você não liga para o nível, use só a aba de trocas.
 
-**O script nunca compra, vende nem envia trocas sozinho.** Ele prepara tudo, e você confere e confirma na página da Steam. A única ação feita pelo próprio painel é criar insígnias, e só depois que você confirma a lista.
+**O script nunca compra, vende nem envia trocas sozinho.** Ele prepara tudo, e você confere e confirma na página da Steam. O próprio painel só faz duas ações, sempre depois que você confirma a lista: criar insígnias e transformar itens em gemas.
 
 ## O que ele faz
 
@@ -17,7 +17,7 @@ Script para a página de insígnias da Steam. Ele mostra quanto falta para o ní
 - **Escolhe os jogos mais baratos** para completar, inclusive de jogos que você não tem.
 - **Troca repetidas com bots,** uma carta por outra do mesmo jogo, e mostra o valor dos dois lados.
 - **Prepara a compra** pelo menor preço ou com uma ordem de compra.
-- **Compara fundos e emoticons:** quanto valem em gemas e quanto você recebe vendendo.
+- **Compara fundos e emoticons:** quanto valem em gemas e quanto você recebe vendendo. Depois, vende ou transforma em gemas os que você escolher.
 - **Prepara a venda** das cartas que sobram e mostra quanto você recebe, já sem as taxas.
 
 ## Instalar do zero
@@ -107,20 +107,27 @@ As taxas têm um valor mínimo e pesam mais em carta barata. As cartas dos seus 
 
 Cada venda leva até 60 cartas diferentes. Depois de vender, recarregue a página de insígnias para atualizar a lista.
 
-### Comparar gemas e venda
+### Vender ou transformar em gemas
 
 ![Aba Gemas, com itens de exemplo](docs/prints/gemas-pt.png)
 
-A aba **Gemas** mostra o que compensa mais para os seus fundos e emoticons. Ela só compara: não converte nem vende nada.
+A aba **Gemas** mostra o que compensa mais para os seus fundos e emoticons.
 
 1. Clique em **Comparar meus itens**. A primeira vez demora mais, porque o script lê o valor em gemas de cada jogo. Esses valores ficam guardados para as próximas.
-2. Veja os três grupos:
+2. No alto aparece o valor do saco de 1.000 gemas usado na conta: quanto o comprador paga, quanto você recebe e a hora da leitura. Ele é lido de novo a cada comparação.
+3. Se quiser, filtre por **Fundos** ou **Emoticons** e escolha **Só repetidos**, que guarda uma cópia de cada item.
+4. Veja os três grupos:
    - **Valem mais em gemas.** Entram aqui também os itens que não podem ser vendidos e os que estão no preço mínimo do Mercado sem comprador.
    - **Valem mais vendendo agora:** já existe comprador pagando mais que as gemas.
    - **Podem valer mais anunciando:** o anúncio renderia mais, mas pode demorar ou não vender.
-3. Clique no nome do item para abri-lo no seu inventário da Steam e converter ou vender por lá.
+5. Marque os itens que quiser, um a um ou o grupo inteiro pela caixinha do alto, e ajuste as quantidades. A caixinha do alto marca também os itens que só aparecem em **ver todos**.
+6. Clique no botão do grupo:
+   - **Vender** abre a página da Steam com os preços preenchidos. Você confere e confirma lá.
+   - **Transformar em gemas** mostra a lista e o total. A conversão só começa quando você confirma no segundo botão. Ela vai de item em item, dá para parar, e o script para sozinho se a Steam responder com erro ou se o valor em gemas tiver mudado.
 
-Virar gemas não pode ser desfeito. Para transformar gemas em saldo, é preciso juntar sacos de 1.000 e vendê-los no Mercado; os valores já descontam as taxas. As cartas ficam de fora desta aba: para elas, use **Vender cartas** na aba de trocas.
+**Virar gemas não pode ser desfeito.** O script não sabe quais fundos e emoticons você usa no perfil: confira a lista antes de confirmar.
+
+Para transformar gemas em saldo, é preciso juntar sacos de 1.000 e vendê-los no Mercado; os valores já descontam as taxas. As cartas ficam de fora desta aba: para elas, use **Vender cartas** na aba de trocas.
 
 ### Configurar
 

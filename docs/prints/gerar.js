@@ -25,7 +25,7 @@ function fake(lang, shot, version) {
   const hash = (id, i) => `${id}-${card(i)}`;
   // nome: [jogo, tipo, cópias, menor venda, maior ordem]
   const extras = Object.fromEntries((pt ? [['Fundo azul', 101, 3, 2, 37, 35], ['Fundo da noite', 101, 3, 1, 36, 35], [':sorriso:', 102, 4, 3, 29, 26], ['Fundo raro', 103, 3, 1, 174, 0], [':estrela:', 104, 4, 1, 72, 68], [':nave:', 105, 4, 2, 18, 0]] : [['Blue background', 101, 3, 2, 37, 35], ['Night background', 101, 3, 1, 36, 35], [':smile:', 102, 4, 3, 29, 26], ['Rare background', 103, 3, 1, 174, 0], [':star:', 104, 4, 1, 72, 68], [':ship:', 105, 4, 2, 18, 0]]).map(([n, ...x]) => [`${x[0]}-${n}`, x]));
-  const goo = { 101: 100, 102: 80, 103: 10, 104: 20, 105: 10 };
+  const goo = { 101: pt ? 100 : 150, 102: pt ? 80 : 120, 103: 10, 104: 20, 105: 10 };
   const bots = { '76561197960265729': { 102: [0, 1, 5, 1, 1] }, '76561197960265730': { 103: [1, 1, 1, 4, 1, 0], 105: [0, 6, 1, 1, 1, 1] }, '76561197960265731': { 104: [3, 0, 1, 1, 3] }, '76561197960265732': { 102: [1, 1, 3, 1, 1] } };
   const store = { sbc_lang: lang, sbc_tab: shot === 'nivel' ? 'level' : shot === 'gemas' ? 'gems' : 'trades', ...(shot === 'nivel' && { sbc_auto: false }) };
   window.GM_getValue = (k) => store[k];
@@ -42,7 +42,7 @@ function fake(lang, shot, version) {
     const bot = url.pathname.match(/profiles\/(\d+)\/gamecards\/(\d+)/);
     if (bot) return ok((bots[bot[1]][bot[2]] || games[bot[2]][0].map(() => 0)).map((q, i) =>
       `<div class="badge_card_set_card ${q ? 'owned' : 'unowned'}"><img class="gamecard" src=""><div class="badge_card_set_text badge_card_set_title">${q ? `<div class="badge_card_set_text_qty">(${q})</div>` : ''} ${card(i)}</div></div>`).join(''));
-    if (shot === 'gemas' && url.pathname.startsWith('/inventory/')) return ok({ assets: [...Object.entries(extras).map(([h, x]) => ({ assetid: '1', classid: h, instanceid: '0', amount: String(x[2]) })), { classid: '753-Gems', instanceid: '0', amount: '340' }],
+    if (shot === 'gemas' && url.pathname.startsWith('/inventory/')) return ok({ assets: [...Object.entries(extras).flatMap(([h, x]) => Array.from({ length: x[2] }, (_, i) => ({ assetid: `${h}${i}`, classid: h, instanceid: '0', amount: '1' }))), { classid: '753-Gems', instanceid: '0', amount: '340' }],
       descriptions: [...Object.entries(extras).map(([h, x]) => ({ classid: h, instanceid: '0', market_hash_name: h, name: h.slice(4), marketable: 1, owner_actions: [{ link: `javascript:GetGooValue( 'a', 'b', ${x[0]}, 11, 0 )` }], tags: [{ category: 'item_class', internal_name: `item_class_${x[1]}` }, { category: 'Game', localized_tag_name: name(x[0]) }] })), { classid: '753-Gems', instanceid: '0', market_hash_name: '753-Gems' }] });
     if (url.pathname.startsWith('/auction/')) return ok({ success: 1, goo_value: String(goo[url.searchParams.get('appid')]) });
     if (url.pathname.startsWith('/inventory/')) return ok({ assets: Object.keys(games).flatMap((id) => games[id][0].map((n, i) => ({ classid: hash(id, i), instanceid: '0', amount: String(n) }))), descriptions: Object.keys(games).flatMap((id) => games[id][0].map((_, i) => [id, i])).map(([id, i]) => ({ classid: hash(id, i), instanceid: '0', market_hash_name: hash(id, i), marketable: 1, tags: [
@@ -77,6 +77,7 @@ function fake(lang, shot, version) {
     else {
       $({ nivel: '[data-act=calc]', trocas: '[data-act=trades]', repetidas: '[data-act=summary]', vender: '[data-act=summary]', gemas: '[data-act=gems]' }[shot]).click();
       await wait(() => !$('[data-tab=level]').disabled && $('#sbc_panel table'));
+      if (shot === 'gemas') $('[data-gemon]').click();
       if (shot === 'vender') {
         $('[data-sell=unused]').click();
         await wait(() => $('[data-sellon]'));

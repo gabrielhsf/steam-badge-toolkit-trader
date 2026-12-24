@@ -1148,6 +1148,7 @@ test('aba Gemas: compara, guarda as gemas por jogo e não envia nada', async () 
   assert.match(a.text(), /Podem valer mais anunciando: 1 item/);
   assert.match(a.text(), /Raro <b>/);
   assert.match(a.text(), /Você tem 1\.061 gemas soltas/);
+  assert.match(a.text(), /Saco de 1\.000 gemas: o comprador paga R\$ 3,58 e você recebe R\$ 3,1\d, lido às \d\d:\d\d/);
   const goos = a.calls.filter((u) => u.includes('goovalue')).length;
   assert.equal(goos, 3, 'uma consulta por jogo');
   assert.equal(a.calls.filter((u) => u.includes('orderbook')).length, 3, 'só o saco e os itens em que a venda pode ganhar das gemas');
@@ -1163,4 +1164,123 @@ test('aba Gemas: inventário que não abre mostra o erro e deixa tentar de novo'
   a.click('[data-act=gems]');
   await a.until(() => /Não foi possível consultar a Steam/.test(a.text()));
   assert.equal(a.d.querySelector('[data-act=gems]').disabled, false);
+});
+
+test('gemas: filtra por tipo e guarda uma cópia de cada', () => {
+  const x = (key, qty, marketable = true, kind = 'background') => ({ key, hash: key.split('|')[0], qty, marketable, kind, goo: 100, sell: 0 });
+  const view = (list, o) => s.gemView(list, o, 312, gemFees).map((i) => [i.key, i.qty]);
+  const list = [x('a|1', 3), x('b|1', 1), x('c|1', 2), x('c|0', 1, false), x('e|1', 2, true, 'emoticon')];
+  assert.equal(view(list).length, 5);
+  assert.deepEqual(view(list, { spare: true }), [['a|1', 2], ['c|1', 2], ['e|1', 1]], 'guarda de preferência a cópia que não pode ser vendida');
+  assert.deepEqual(view(list, { spare: true, kind: 'emoticon' }), [['e|1', 1]]);
+  const book = { buy: [[90, 1], [20, 5]], sell: [[95, 1]] };
+  const bid = (o) => s.gemView([{ ...x('a|1', 2), book }], o, 312, gemFees)[0].bid;
+  assert.deepEqual([bid({}), bid({ spare: true })], [20, 90], 'o preço do comprador segue a quantidade mostrada');
+});
+
+async function gemApp({ grind = () => ({ success: 1 }), exact = () => 100, repeat = 3 } = {}) {
+  const inv = gemInventory([...Array.from({ length: repeat }, () => ['60-Fundo', 3, 1]), ['60-:emo:', 4, 0], ['62-Pago', 4, 1], ['62-Pago', 4, 1]]);
+  // Cópias iguais têm a mesma descrição.
+  inv.assets.forEach((x, i) => { x.classid = `c${inv.descriptions.findIndex((d) => d.market_hash_name === inv.descriptions[i].market_hash_name)}`; });
+  const reply = (v, status = 200) => ({ ok: status === 200, status, text: async () => JSON.stringify(v) });
+  const fail = (url) => {
+    if (url.pathname.startsWith('/inventory/')) return reply(inv);
+    if (url.pathname.endsWith('/ajaxgetgoovalue/')) return reply({ goo_value: String(exact()) });
+    if (url.pathname.startsWith('/auction/')) return reply({ success: 1, goo_value: url.searchParams.get('appid') === '60' ? '100' : '10' });
+    if (url.searchParams.get('q') === 'Search') return reply({ data: { total_count: 2, results: [['60-Fundo', 37], ['62-Pago', 80]].map(([strHash, c]) => ({ strHash, strMinSellSubtotal: `R$${(c / 100).toFixed(2)}` })) } });
+    return null;
+  };
+  const a = await app({ fail, craft: (post) => { const [v, status] = [grind(post)].flat(); return reply(v, status); }, book: { '753-Sack of Gems': 360, '62-Pago': 70 }, saved: { sbc_tab: 'gems' }, ready: false });
+  a.click('[data-act=gems]');
+  await a.until(() => /Comparar de novo/.test(a.text()));
+  a.check = (sel) => a.pick(sel);
+  a.sent = () => a.posts.map(([path, b]) => [path, b.appid, b.contextid, b.assetid, b.goo_value_expected, b.sessionid]);
+  return a;
+}
+const FUNDO = '[data-gemon="60-Fundo|1"]';
+
+test('conversão em gemas: só no segundo clique, só o que foi marcado, e guarda uma cópia', async () => {
+  const a = await gemApp();
+  assert.ok(![...a.d.querySelectorAll('[data-gemon]')].some((x) => x.checked), 'nada vem marcado');
+  assert.ok(a.d.querySelector('[data-act=grind]').disabled);
+  a.check('[name=sbc_gemspare][value="1"]');
+  assert.match(a.text(), /Valem mais em gemas: 2 itens/);
+  assert.equal(a.d.querySelector('[data-gemon="60-:emo:|0"]'), null);
+  a.check(FUNDO);
+  a.click('[data-act=grind]');
+  assert.match(a.text(), /não pode ser desfeito/);
+  assert.match(a.text(), /2 itens, 200 gemas/);
+  assert.equal(a.posts.length, 0, 'a lista ainda não converte');
+  a.click('[data-act=grindclose]');
+  assert.equal(a.posts.length, 0);
+  a.click('[data-act=grind]');
+  a.click('[data-act=grindgo]');
+  await a.until(() => /2 itens viraram 200 gemas/.test(a.text()));
+  assert.deepEqual(a.sent(), ['901', '902'].map((id) => ['/id/eu/ajaxgrindintogoo/', '60', '6', id, '100', 'sessao']));
+  assert.match(a.text(), /Nenhum item vale mais em gemas/);
+  a.check('[name=sbc_gemspare][value=""]');
+  assert.match(a.text(), /Valem mais em gemas: 2 itens/, 'sobram a cópia guardada e o emoticon');
+});
+
+test('conversão em gemas: a quantidade digitada vale', async () => {
+  const a = await gemApp();
+  a.check(FUNDO);
+  a.pick('[data-gemqty="60-Fundo|1"]', '1');
+  a.click('[data-act=grind]');
+  a.click('[data-act=grindgo]');
+  await a.until(() => /1 item virou 100 gemas/.test(a.text()));
+  assert.equal(a.posts.length, 1);
+});
+
+test('conversão em gemas: para no primeiro erro e não repete', async () => {
+  for (const bad of [[{}, 500], { success: 8 }, null, [{}, 429]]) {
+    let n = 0;
+    const a = await gemApp({ grind: () => (n++ ? bad : { success: 1 }) });
+    a.check(FUNDO);
+    a.click('[data-act=grind]');
+    a.click('[data-act=grindgo]');
+    await a.until(() => /a conversão parou/.test(a.text()));
+    assert.equal(a.posts.length, 2);
+    assert.match(a.text(), /1 item virou 100 gemas/);
+    assert.equal(a.d.querySelector('[data-act=grind]'), null, 'precisa comparar de novo');
+  }
+});
+
+test('conversão em gemas: não converte se o valor mudou', async () => {
+  const a = await gemApp({ exact: () => 40 });
+  a.check(FUNDO);
+  a.click('[data-act=grind]');
+  a.click('[data-act=grindgo]');
+  await a.until(() => /valor em gemas de um item mudou/.test(a.text()));
+  assert.equal(a.posts.length, 0);
+  assert.ok(!('60' in a.store.sbc_goo), 'o valor guardado é lido de novo');
+});
+
+test('conversão em gemas: o botão Parar interrompe', async () => {
+  let a;
+  a = await gemApp({ grind: () => { a.click('[data-act=stop]'); return { success: 1 }; } });
+  a.check(FUNDO);
+  a.click('[data-act=grind]');
+  a.click('[data-act=grindgo]');
+  await a.until(() => /1 item virou 100 gemas/.test(a.text()));
+  assert.equal(a.posts.length, 1);
+});
+
+test('venda pela aba Gemas: leva só o que foi marcado e não aparece na aba de trocas', async () => {
+  const a = await gemApp();
+  a.check('[data-gemall=now]');
+  a.pick('[data-gemqty="62-Pago|1"]', '1');
+  a.click('[data-act=sell-now]');
+  await a.until(() => a.d.querySelector('[data-sellon]:checked'));
+  assert.match(a.text(), /Vender itens/);
+  assert.match(a.text(), /Jogo 62 - Pago/);
+  a.click('[data-act=sell]');
+  assert.equal(a.opened.length, 1);
+  assert.equal(JSON.stringify(a.store.sbc_selling.items), JSON.stringify({ '62-Pago': { qty: 1, price: 68 } }));
+  assert.equal(a.posts.length, 0);
+  a.click('[data-tab=trades]');
+  assert.doesNotMatch(a.text(), /Vender itens/);
+  a.click('[data-tab=gems]');
+  a.click('[data-act=closesell]');
+  assert.match(a.text(), /Valem mais em gemas/);
 });

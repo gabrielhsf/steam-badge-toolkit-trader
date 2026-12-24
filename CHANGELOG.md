@@ -4,6 +4,11 @@
 
 O que mudou para quem usa o script, da versão mais nova para a mais antiga. As versões até a 5.18.2 saíram em 22/12/2026.
 
+## 5.22.0
+- Aba **Gemas:** filtros para ver só fundos, só emoticons e só os repetidos, guardando uma cópia de cada.
+- Marque os itens que quiser, um a um ou o grupo inteiro, para **vender** ou **transformar em gemas**. A conversão só começa depois de você conferir a lista e confirmar.
+- O valor do saco de 1.000 gemas usado na conta aparece no alto, com a hora da leitura, e é lido de novo a cada comparação.
+
 ## 5.21.1
 - Corrigido: a aba **Gemas** dizia "sem comprador" em todos os itens, mesmo quando havia ordens de compra abertas.
 

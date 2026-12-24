@@ -4,6 +4,11 @@
 
 What changed for people using the script, newest version first. Versions up to 5.18.2 came out on December 22, 2026.
 
+## 5.22.0
+- **Gems** tab: filters to see only backgrounds, only emoticons and only duplicates, keeping one copy of each.
+- Check the items you want, one by one or the whole group, to **sell** or **turn into gems**. Converting only starts after you check the list and confirm.
+- The value of the sack of 1,000 gems used here is shown at the top, with the time it was read, and is read again on every comparison.
+
 ## 5.21.1
 - Fixed: the **Gems** tab said "no buyer" for every item, even when there were open buy orders.
 

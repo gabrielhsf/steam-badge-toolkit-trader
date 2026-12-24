@@ -4,7 +4,7 @@
 
 A userscript for the Steam badges page. It shows how far you are from the level you want and the cheapest way to get there: using the sets you already have, trading duplicate cards with bots, or buying the missing ones. It also helps you sell what is left. If you don't care about your level, use just the trading tab.
 
-**The script never buys, sells or sends a trade on its own.** It prepares everything, and you review and confirm on Steam's own page. The only action the panel does itself is crafting badges, and only after you confirm the list.
+**The script never buys, sells or sends a trade on its own.** It prepares everything, and you review and confirm on Steam's own page. The panel itself only does two things, always after you confirm the list: crafting badges and turning items into gems.
 
 > The panel is available in English and Portuguese. It opens in Portuguese when Steam or your browser is in Portuguese, and in English otherwise. You can change it under the gear icon.
 
@@ -19,7 +19,7 @@ A userscript for the Steam badges page. It shows how far you are from the level 
 - **Picks the cheapest games** to complete, including games you don't have.
 - **Trades duplicates with bots,** one card for another from the same game, showing the value of both sides.
 - **Prepares the purchase** at the lowest price or as a buy order.
-- **Compares backgrounds and emoticons:** what they are worth as gems and how much you get by selling.
+- **Compares backgrounds and emoticons:** what they are worth as gems and how much you get by selling. Then it sells or turns into gems the ones you choose.
 - **Prepares the sale** of leftover cards and shows what you receive, with fees already taken out.
 
 ## Install from scratch
@@ -109,20 +109,27 @@ Fees have a minimum amount and weigh more on cheap cards. Cards from your comple
 
 Each sale takes up to 60 different cards. After selling, reload the badges page to update the list.
 
-### Compare gems and sales
+### Sell or turn into gems
 
 ![Gems tab, with sample items](docs/prints/gemas-en.png)
 
-The **Gems** tab shows what pays off more for your backgrounds and emoticons. It only compares: nothing is converted or sold.
+The **Gems** tab shows what pays off more for your backgrounds and emoticons.
 
 1. Click **Compare my items**. The first time takes longer, because the script reads the gem value of each game. Those values are kept for next time.
-2. Check the three groups:
+2. At the top you see the value of the sack of 1,000 gems used here: what the buyer pays, what you receive and when it was read. It is read again on every comparison.
+3. If you like, filter by **Backgrounds** or **Emoticons** and choose **Duplicates only**, which keeps one copy of each item.
+4. Check the three groups:
    - **Worth more as gems.** This also includes items that cannot be sold and those at the lowest Market price with no buyer.
    - **Worth more selling now:** there is already a buyer paying more than the gems.
    - **May be worth more if listed:** a listing would bring in more, but it may take long or never sell.
-3. Click an item's name to open it in your Steam inventory, and convert or sell it there.
+5. Check the items you want, one by one or the whole group with the box at the top, and adjust the quantities. The box at the top also checks items that only appear under **show all**.
+6. Click the group's button:
+   - **Sell** opens the Steam page with the prices filled in. You review and confirm there.
+   - **Turn into gems** shows the list and the total. Converting only starts when you confirm with the second button. It goes item by item, you can stop it, and the script stops on its own if Steam answers with an error or if the gem value has changed.
 
-Turning items into gems cannot be undone. To turn gems into wallet balance, you need to pack them into sacks of 1,000 and sell those on the Market; the amounts already exclude the fees. Cards are not on this tab: for those, use **Sell cards** on the trade tab.
+**Turning items into gems cannot be undone.** The script does not know which backgrounds and emoticons you use on your profile: check the list before you confirm.
+
+To turn gems into wallet balance, you need to pack them into sacks of 1,000 and sell those on the Market; the amounts already exclude the fees. Cards are not on this tab: for those, use **Sell cards** on the trade tab.
 
 ### Settings
 
