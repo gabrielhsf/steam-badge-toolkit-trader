@@ -2,7 +2,7 @@
 
 **Português** | [English](README.en.md)
 
-Script para a página de insígnias da Steam. Ele mostra quanto falta para o nível que você quer e o caminho mais barato para chegar lá: usar os sets que você já tem, trocar cartas repetidas com bots ou comprar as que faltam. Também ajuda a vender as que sobram. Se você não liga para o nível, use só a aba de trocas.
+Script para a página de insígnias da Steam, com resumos também nas páginas de propostas de troca e de criação de pacotes. Ele mostra quanto falta para o nível que você quer e o caminho mais barato para chegar lá: usar os sets que você já tem, trocar cartas repetidas com bots ou comprar as que faltam. Também ajuda a vender as que sobram. Se você não liga para o nível, use só a aba de trocas.
 
 **O script nunca compra, vende nem envia trocas sozinho.** Ele prepara tudo, e você confere e confirma na página da Steam. O próprio painel só faz duas ações, sempre depois que você confirma a lista: criar insígnias e transformar itens em gemas.
 
@@ -113,13 +113,13 @@ Cada venda leva até 60 cartas diferentes. Depois de vender, recarregue a págin
 
 ![Propostas de troca com o resumo do script, com jogos de exemplo](docs/prints/propostas-pt.png)
 
-Na página de propostas de troca da Steam, recebidas ou enviadas, cada proposta em aberto ganha um resumo:
+Na página de [propostas de troca](https://steamcommunity.com/my/tradeoffers) da Steam, recebidas ou enviadas, cada proposta em aberto ganha um resumo:
 
 - **Você dá** e **Você recebe:** quantas cartas e itens há de cada lado e quanto valem, pelo menor anúncio do Mercado.
-- **Avisos em laranja:** a troca desfaz um set pronto, leva a sua última cópia de uma carta que ainda serve ou vale menos do que você entrega.
+- **Avisos em laranja:** a troca desfaz um set pronto, leva a sua última cópia de uma carta que ainda serve, vale menos do que você entrega ou não traz nada em troca.
 - **Em verde:** sets que a troca completa, cartas que você não tem e ganho no valor.
 
-As cinco primeiras são analisadas ao abrir a página; nas outras, clique em **Analisar esta troca**. Itens de outros jogos, como skins, não são avaliados, e nesse caso o resumo não compara os valores. O script só avisa: aceitar ou recusar continua com você.
+As cinco primeiras são analisadas ao abrir a página; nas outras, clique em **Analisar esta troca**. Itens de outros jogos, como skins, e gemas aparecem como "sem preço". Quando há algum item sem preço, o resumo não diz se você ganha ou perde dinheiro. Cada proposta é analisada sozinha: se duas pedem a mesma carta, o efeito das duas não é somado. O script só avisa: aceitar ou recusar continua com você.
 
 ### Vender ou transformar em gemas
 
@@ -209,6 +209,7 @@ Dá para baixar em planilha (.csv), texto (.txt) ou .md, ou copiar como texto. N
 | Uma carta aparece sem preço na venda | Não há anúncio dela no momento ou, na venda rápida, faltam ordens de compra. Digite um preço ou escolha a outra opção |
 | "Os valores escolhidos venceram" | Os preços na tela são os sugeridos pela Steam. Volte ao painel e abra a venda de novo |
 | A página de compra ou de venda mostra um erro de comunicação | É uma falha passageira da Steam. O script tenta abrir de novo até 3 vezes; se não resolver, espere um pouco e recarregue a página |
+| A comparação de pacotes ou da aba Gemas demora | A Steam às vezes leva alguns segundos para responder. O script tenta de novo e, se preciso, lê os itens um a um. É só esperar |
 | O bot recusou | Ele pode já não ter a carta. Clique em "não deu certo" e busque outro |
 
 ## Atualizar

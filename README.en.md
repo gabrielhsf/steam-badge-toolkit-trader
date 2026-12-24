@@ -2,7 +2,7 @@
 
 [Português](README.md) | **English**
 
-A userscript for the Steam badges page. It shows how far you are from the level you want and the cheapest way to get there: using the sets you already have, trading duplicate cards with bots, or buying the missing ones. It also helps you sell what is left. If you don't care about your level, use just the trading tab.
+A userscript for the Steam badges page, with summaries on the trade offers and booster pack creator pages too. It shows how far you are from the level you want and the cheapest way to get there: using the sets you already have, trading duplicate cards with bots, or buying the missing ones. It also helps you sell what is left. If you don't care about your level, use just the trading tab.
 
 **The script never buys, sells or sends a trade on its own.** It prepares everything, and you review and confirm on Steam's own page. The panel itself only does two things, always after you confirm the list: crafting badges and turning items into gems.
 
@@ -115,13 +115,13 @@ Each sale takes up to 60 different cards. After selling, reload the badges page 
 
 ![Trade offers with the script's summary, with sample games](docs/prints/propostas-en.png)
 
-On Steam's trade offers page, incoming or sent, each open offer gets a summary:
+On Steam's [trade offers](https://steamcommunity.com/my/tradeoffers) page, incoming or sent, each open offer gets a summary:
 
 - **You give** and **You get:** how many cards and items are on each side and how much they are worth, at the lowest Market listing.
-- **Warnings in orange:** the trade breaks a complete set, takes your last copy of a card you still need or is worth less than what you give.
+- **Warnings in orange:** the trade breaks a complete set, takes your last copy of a card you still need, is worth less than what you give or brings nothing in return.
 - **In green:** sets the trade completes, cards you do not have and a gain in value.
 
-The first five are checked when the page opens; for the others, click **Check this trade**. Items from other games, such as skins, are not evaluated, and in that case the summary does not compare the amounts. The script only warns you: accepting or declining is still up to you.
+The first five are checked when the page opens; for the others, click **Check this trade**. Items from other games, such as skins, and gems show up as "without a price". When any item has no price, the summary does not say whether you gain or lose money. Each offer is checked on its own: if two of them ask for the same card, their effects are not added up. The script only warns you: accepting or declining is still up to you.
 
 ### Sell or turn into gems
 
@@ -211,6 +211,7 @@ You can download it as a spreadsheet (.csv), text (.txt) or .md, or copy it as t
 | A card has no price in the sale | There is no listing for it right now or, in quick sell, not enough buy orders. Type a price or choose the other option |
 | "The chosen prices expired" | The prices on screen are the ones Steam suggests. Go back to the panel and open the sale again |
 | The purchase or sale page shows a communication error | It is a temporary Steam failure. The script tries to open it again up to 3 times; if that does not help, wait a little and reload the page |
+| Comparing packs or the Gems tab takes long | Steam sometimes needs a few seconds to answer. The script tries again and, if needed, reads the items one by one. Just wait |
 | The bot declined | It may no longer have the card. Click **it didn't work** and look for another one |
 
 ## Update
