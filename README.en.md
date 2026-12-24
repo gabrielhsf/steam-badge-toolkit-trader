@@ -20,6 +20,7 @@ A userscript for the Steam badges page. It shows how far you are from the level 
 - **Trades duplicates with bots,** one card for another from the same game, showing the value of both sides.
 - **Prepares the purchase** at the lowest price or as a buy order.
 - **Compares backgrounds and emoticons:** what they are worth as gems and how much you get by selling. Then it sells or turns into gems the ones you choose.
+- **Checks open trade offers:** how much each side is worth and whether the trade completes or breaks a set.
 - **Shows which booster packs pay off** on the Steam page that creates packs with gems.
 - **Prepares the sale** of leftover cards and shows what you receive, with fees already taken out.
 
@@ -109,6 +110,18 @@ Click **See my duplicates** to split your cards into two groups, without checkin
 Fees have a minimum amount and weigh more on cheap cards. Cards from your complete sets, cards in open trade offers and cards the Market does not accept are left out.
 
 Each sale takes up to 60 different cards. After selling, reload the badges page to update the list.
+
+### Check a trade offer
+
+![Trade offers with the script's summary, with sample games](docs/prints/propostas-en.png)
+
+On Steam's trade offers page, incoming or sent, each open offer gets a summary:
+
+- **You give** and **You get:** how many cards and items are on each side and how much they are worth, at the lowest Market listing.
+- **Warnings in orange:** the trade breaks a complete set, takes your last copy of a card you still need or is worth less than what you give.
+- **In green:** sets the trade completes, cards you do not have and a gain in value.
+
+The first five are checked when the page opens; for the others, click **Check this trade**. Items from other games, such as skins, are not evaluated, and in that case the summary does not compare the amounts. The script only warns you: accepting or declining is still up to you.
 
 ### Sell or turn into gems
 

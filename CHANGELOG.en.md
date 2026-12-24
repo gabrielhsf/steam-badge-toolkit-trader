@@ -4,6 +4,10 @@
 
 What changed for people using the script, newest version first. Versions up to 5.18.2 came out on December 22, 2026.
 
+## 5.24.0
+- On the **trade offers** page, each open offer gets a summary: what you give, what you get and how much each side is worth. It warns you when the trade breaks a complete set, takes your last copy of a card or is worth less than what you give. It only warns: accepting or declining is still up to you.
+- The script now runs on one more Steam page, `tradeoffers`.
+
 ## 5.23.0
 - New panel on Steam's **booster pack creator** page: compares the gem cost of each pack with what you get by selling it right away, listing it or opening it. It has search, sorting and the 24-hour sales of the best ones. It only compares: you are the one who creates the pack.
 - Faster **Gems** tab: looking for buyers now reads up to 50 items per request.

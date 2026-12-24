@@ -40,6 +40,11 @@ function fake(lang, shot, version) {
   window.fetch = async (u) => {
     const url = new URL(u);
     const ok = (v) => ({ ok: true, status: 200, text: async () => (typeof v === 'string' ? v : JSON.stringify(v)) });
+    const hovered = shot === 'propostas' && url.pathname.match(/itemclasshover\/753\/(\d{3})(\d)\//);
+    if (hovered) {
+      const [, id, i] = hovered;
+      return ok(`BuildHover( 'x', ${JSON.stringify({ name: card(+i), market_hash_name: hash(id, +i), marketable: 1, market_fee_app: id, tags: [{ category: 'Game', internal_name: `app_${id}`, name: name(id) }, { category: 'cardborder', internal_name: 'cardborder_0' }, { category: 'item_class', internal_name: 'item_class_2' }] })}, null );`);
+    }
     if (shot === 'pacotes' && url.pathname === '/market/priceoverview/') return ok({ success: true, volume: String(packs[url.searchParams.get('market_hash_name').split('-')[0]][3]) });
     if (shot === 'pacotes' && url.searchParams.get('qp')) {
       const [query, hash] = JSON.parse(url.searchParams.get('qp'));
@@ -85,6 +90,13 @@ function fake(lang, shot, version) {
   document.body.innerHTML = `<div id="global_actions" hidden><a class="user_avatar" href="https://steamcommunity.com/id/exemplo/"></a></div><a id="header_wallet_balance" hidden>${pt ? 'R$ 25,00' : '$25.00'}</a>
     <div class="profile_xp_block"><div hidden><span class="friendPlayerLevelNum">24</span><span class="profile_xp_block_xp">XP 4,210</span></div></div>${rows.join('')}`;
   document.body.append(Object.assign(document.createElement('script'), { textContent: 'g_steamID = "76561197960265728";' }));
+  if (shot === 'propostas') {
+    // Número da carta: jogo e posição, como 1021 para a segunda carta do jogo 102.
+    const side = (cls, title, list) => `<div class="tradeoffer_items ${cls}"><div style="color:#8f98a0;margin-bottom:6px">${title}</div>${list.map((n) => `<img class="trade_item" data-economy-item="classinfo/753/${n}/9" src="${img(+String(n).slice(0, 3), n % 10)}" style="width:62px;margin-right:6px">`).join('')}</div>`;
+    const offer = (theirs, mine) => `<div class="tradeoffer" style="margin:16px 0;color:#c6d4df;font-size:13px"><div style="font-size:16px;margin-bottom:8px">${pt ? 'Pessoa de exemplo propôs uma troca:' : 'Example person offered you a trade:'}</div><div class="tradeoffer_items_ctn" style="background:#0e151d;padding:12px;display:flex;gap:60px">
+      ${side('primary', pt ? 'Oferece:' : 'Offers:', theirs)}${side('secondary', pt ? 'Pelas suas:' : 'For your:', mine)}</div></div>`;
+    document.body.innerHTML = `<div id="global_actions" hidden><a class="user_avatar" href="https://steamcommunity.com/id/exemplo/"></a></div><a id="header_wallet_balance" hidden>${pt ? 'R$ 25,00' : '$25.00'}</a>${offer([1022, 1033], [1020, 1035])}${offer([1021], [1012])}`;
+  }
   if (shot === 'pacotes') {
     document.body.innerHTML = `<a id="header_wallet_balance" hidden>${pt ? 'R$ 25,00' : '$25.00'}</a><div class="booster_creator_area"></div>`;
     window.unsafeWindow = window;
@@ -93,6 +105,11 @@ function fake(lang, shot, version) {
   const wait = async (fn) => { while (!fn()) await new Promise((r) => setTimeout(r, 50)); };
   const $ = (q) => document.querySelector(q);
   window.addEventListener('load', async () => {
+    if (shot === 'propostas') {
+      await wait(() => [...document.querySelectorAll('.sbc-offer')].every((b) => b.querySelector('b')));
+      document.title = `altura:${Math.ceil(document.documentElement.getBoundingClientRect().height)}`;
+      return;
+    }
     if (shot === 'pacotes') {
       $('[data-act=load]').click();
       await wait(() => $('[name=sbc_packview]'));
@@ -120,10 +137,11 @@ function fake(lang, shot, version) {
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prints-'));
 for (const lang of ['pt', 'en'])
-  for (const shot of ['nivel', 'trocas', 'repetidas', 'vender', 'gemas', 'pacotes', 'config']) {
+  for (const shot of ['nivel', 'trocas', 'repetidas', 'vender', 'gemas', 'pacotes', 'propostas', 'config']) {
     const page = path.join(dir, `${lang}-${shot}.html`);
-    // O endereço decide qual painel abre: em arquivo local, a página de pacotes é indicada aqui.
-    const safe = (shot === 'pacotes' ? SCRIPT.replace("location.pathname.startsWith('/tradingcards/boostercreator')", 'true') : SCRIPT).replace(/<\/script/g, '<\\/script').replace(/<!--/g, '<\\!--');
+    // O endereço decide qual painel abre: em arquivo local, a página é indicada aqui.
+    const route = { pacotes: "location.pathname.startsWith('/tradingcards/boostercreator')", propostas: "/^\\/(id|profiles)\\/[^/]+\\/tradeoffers\\b/.test(location.pathname)" }[shot];
+    const safe = (route ? SCRIPT.replace(route, 'true') : SCRIPT).replace(/<\/script/g, '<\\/script').replace(/<!--/g, '<\\!--');
     fs.writeFileSync(page, `<!DOCTYPE html><html lang="${lang}"><meta charset="utf-8"><style>html{background:#1b2838}body{margin:0;padding:1px 16px;font-family:Arial,sans-serif}</style><body></body>
       <script>(${fake})('${lang}','${shot}','${VERSION}')</script><script>${safe}</script></html>`);
     const chrome = (...args) => execFileSync(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${dir}/perfil`,

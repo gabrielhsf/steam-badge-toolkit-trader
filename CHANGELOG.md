@@ -4,6 +4,10 @@
 
 O que mudou para quem usa o script, da versão mais nova para a mais antiga. As versões até a 5.18.2 saíram em 22/12/2026.
 
+## 5.24.0
+- Na página de **propostas de troca**, cada proposta em aberto ganha um resumo: o que você dá, o que recebe e quanto vale cada lado. Avisa quando a troca desfaz um set pronto, leva a sua última cópia de uma carta ou vale menos do que você entrega. Só avisa: aceitar ou recusar continua com você.
+- O script passa a funcionar em mais uma página da Steam, `tradeoffers`.
+
 ## 5.23.0
 - Novo painel na página da Steam de **criação de pacotes de cartas:** compara o custo em gemas de cada pacote com o que você recebe vendendo na hora, anunciando ou abrindo o pacote. Tem busca, ordenação e as vendas em 24 horas dos melhores. Só compara: quem cria o pacote é você.
 - Aba **Gemas** mais rápida: a procura por compradores lê até 50 itens por consulta.

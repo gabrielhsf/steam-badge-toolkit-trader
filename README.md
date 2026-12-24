@@ -18,6 +18,7 @@ Script para a página de insígnias da Steam. Ele mostra quanto falta para o ní
 - **Troca repetidas com bots,** uma carta por outra do mesmo jogo, e mostra o valor dos dois lados.
 - **Prepara a compra** pelo menor preço ou com uma ordem de compra.
 - **Compara fundos e emoticons:** quanto valem em gemas e quanto você recebe vendendo. Depois, vende ou transforma em gemas os que você escolher.
+- **Analisa as propostas de troca em aberto:** o valor de cada lado e se a troca completa ou desfaz algum set.
 - **Mostra quais pacotes de cartas compensam** na página da Steam que cria pacotes com gemas.
 - **Prepara a venda** das cartas que sobram e mostra quanto você recebe, já sem as taxas.
 
@@ -107,6 +108,18 @@ Clique em **Ver minhas repetidas** para separar as cartas em dois grupos, sem co
 As taxas têm um valor mínimo e pesam mais em carta barata. As cartas dos seus sets prontos, as que estão em propostas de troca abertas e as que o Mercado não aceita ficam de fora.
 
 Cada venda leva até 60 cartas diferentes. Depois de vender, recarregue a página de insígnias para atualizar a lista.
+
+### Conferir uma proposta de troca
+
+![Propostas de troca com o resumo do script, com jogos de exemplo](docs/prints/propostas-pt.png)
+
+Na página de propostas de troca da Steam, recebidas ou enviadas, cada proposta em aberto ganha um resumo:
+
+- **Você dá** e **Você recebe:** quantas cartas e itens há de cada lado e quanto valem, pelo menor anúncio do Mercado.
+- **Avisos em laranja:** a troca desfaz um set pronto, leva a sua última cópia de uma carta que ainda serve ou vale menos do que você entrega.
+- **Em verde:** sets que a troca completa, cartas que você não tem e ganho no valor.
+
+As cinco primeiras são analisadas ao abrir a página; nas outras, clique em **Analisar esta troca**. Itens de outros jogos, como skins, não são avaliados, e nesse caso o resumo não compara os valores. O script só avisa: aceitar ou recusar continua com você.
 
 ### Vender ou transformar em gemas
 

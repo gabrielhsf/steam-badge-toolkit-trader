@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.23.0
+// @version      5.24.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -15,6 +15,8 @@
 // @match        https://steamcommunity.com/market/multisell*
 // @match        https://steamcommunity.com/tradeoffer/new/*
 // @match        https://steamcommunity.com/tradingcards/boostercreator*
+// @match        https://steamcommunity.com/id/*/tradeoffers*
+// @match        https://steamcommunity.com/profiles/*/tradeoffers*
 // @connect      asf.justarchi.net
 // @connect      www.steamcardexchange.net
 // @grant        GM_getValue
@@ -27,7 +29,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.23.0';
+  const VERSION = '5.24.0';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -587,6 +589,58 @@
 
   // Um comprador de verdade fica sempre abaixo da menor venda, senão a venda já teria acontecido.
   const realBid = (bid, sell) => (bid > 0 && (!sell || bid < sell) ? bid : 0);
+
+  // Itens de um lado da proposta. `others` são os de outros jogos, como skins, que o script não avalia.
+  function parseOfferItems(el) {
+    const items = new Map();
+    let others = 0;
+    (el ? [...el.querySelectorAll('.trade_item')] : []).forEach((x) => {
+      const m = String(x.getAttribute('data-economy-item')).match(/^classinfo\/753\/(\d+)(?:\/(\d+))?(?:\/a:(\d+))?/);
+      if (!m) return void (others += 1);
+      const key = `${m[1]}/${m[2] || 0}`;
+      items.set(key, (items.get(key) || 0) + (Number(m[3]) || 1));
+    });
+    return { items: [...items].map(([key, qty]) => ({ key, qty })), others };
+  }
+
+  // Dados de um item, tirados do balão que a Steam mostra ao passar o mouse.
+  function parseHover(text) {
+    const json = String(text).match(/BuildHover\(\s*'[^']*'\s*,\s*(\{.*\})\s*[,)]/)?.[1];
+    if (!json) return null;
+    const d = JSON.parse(json);
+    const tag = (category) => Object.values(d.tags || {}).find((t) => t.category === category);
+    const appid = Number(tag('Game')?.internal_name?.match(/^app_(\d+)$/)?.[1]) || Number(d.market_fee_app) || 753;
+    return { hash: d.market_hash_name || '', name: d.name || d.market_hash_name || '???', appid, game: tag('Game')?.name || String(appid),
+      card: tag('item_class')?.internal_name === 'item_class_2', foil: tag('cardborder')?.internal_name === 'cardborder_1', marketable: !!Number(d.marketable) };
+  }
+
+  // O que a proposta muda nas insígnias da pessoa. `badges` traz as cartas que ela tem hoje, antes da troca.
+  function offerImpact(badges, give, get) {
+    const out = { broken: [], completed: [], last: [], missing: [], idle: 0, unread: 0 };
+    const moved = new Map();
+    const move = (rows, sign) => rows.filter((r) => r.card).forEach((r) => {
+      const badge = badges.get(`${r.appid}${r.foil ? '-foil' : ''}`);
+      const i = badge ? badge.cards.findIndex((c) => c.hash === r.hash || (!c.hash && c.guesses.includes(r.hash))) : -1;
+      if (i < 0) return void (out.unread += 1);
+      if (!moved.has(badge)) moved.set(badge, badge.cards.map(() => ({ give: 0, get: 0 })));
+      moved.get(badge)[i][sign] += r.qty;
+    });
+    move(give, 'give');
+    move(get, 'get');
+    moved.forEach((list, badge) => {
+      const left = levelsLeft(badge);
+      if (!left) return void (out.idle += sum(list.map((m) => m.get)));
+      const after = { ...badge, cards: badge.cards.map((c, i) => ({ ...c, qty: Math.max(0, c.qty - list[i].give + list[i].get) })) };
+      const change = readySets(after) - readySets(badge);
+      if (change < 0) out.broken.push({ name: badge.name, n: -change });
+      if (change > 0) out.completed.push({ name: badge.name, n: change });
+      badge.cards.forEach((c, i) => {
+        if (c.qty > 0 && !after.cards[i].qty) out.last.push({ name: `${c.name} (${badge.name})`, n: 1 });
+        if (!c.qty && list[i].get > list[i].give) out.missing.push({ name: `${c.name} (${badge.name})`, n: 1 });
+      });
+    });
+    return out;
+  }
 
   // Lucro de um pacote de cartas em cada caminho, já sem as taxas. `cards` são as menores vendas das cartas do jogo.
   // As gemas que a pessoa tem custam o que renderiam à venda; as que faltam, o preço de compra do saco.
@@ -3988,6 +4042,137 @@
     return { rows: [...new Map(rows.map((r) => [r.id, r])).values()], failed, maxed };
   }
 
+  // ─── Trocas em aberto ─────────────────────────────────────────────────────
+
+  const AUTO_OFFERS = 5; // propostas analisadas ao abrir a página; as outras esperam um clique
+
+  // Só avisa: aceitar, recusar ou cancelar continua com a pessoa, nos botões da Steam.
+  function runOffers() {
+    const profileUrl = document.querySelector('#global_actions a.user_avatar')?.getAttribute('href');
+    const open = [...document.querySelectorAll('.tradeoffer')].filter((el) => !el.querySelector('.tradeoffer_items_banner') && el.querySelector('.tradeoffer_items_ctn'));
+    if (!profileUrl || !open.length) return;
+    const sent = /\/tradeoffers\/sent\b/.test(location.pathname);
+    const balance = walletTexts(document.querySelector('#header_wallet_balance')).balance;
+    const money = (cents) => formatLike(balance || 'R$ 0,00', cents);
+    const descs = new Map();
+    const badges = new Map();
+    const prices = new Map();
+    const priced = new Set();
+
+    const style = document.createElement('style');
+    style.textContent = `.sbc-offer{margin:10px 0;padding:12px 14px;background:#16202d;border-left:3px solid #3d6480;color:#c6d4df;font-size:13px;line-height:1.6;text-align:left}
+      .sbc-offer.sbc-bad{border-left-color:#f0b070}.sbc-offer.sbc-good{border-left-color:#a4d007}.sbc-offer b{color:#fff;font-weight:400}
+      .sbc-offer p{margin:0}.sbc-offer .sbc-warn{color:#f0b070}.sbc-offer .sbc-gain{color:#a4d007}.sbc-offer .sbc-muted{color:#8f98a0}
+      .sbc-offer button{background:#2a475e;color:#fff;border:0;border-radius:3px;padding:7px 16px;cursor:pointer;font-family:inherit;font-size:13px}.sbc-offer button:hover{background:#316282}`;
+    document.head.append(style);
+
+    const side = (el, primary) => parseOfferItems(el.querySelector(`.tradeoffer_items.${primary ? 'primary' : 'secondary'}`));
+
+    async function analyze(el, progress) {
+      const lists = [side(el, sent), side(el, !sent)];
+      const all = lists.flatMap((x) => x.items);
+      const classes = [...new Set(all.map((x) => x.key))].filter((k) => !descs.has(k));
+      await runBatches(classes, async (key) => {
+        const d = parseHover(await request(`https://steamcommunity.com/economy/itemclasshover/753/${key}?${new URLSearchParams({ content_only: '1', l: L('brazilian', 'english') })}`));
+        if (d) descs.set(key, d);
+      }, (done, total) => progress(`${L('Lendo os itens', 'Reading the items')}: ${done} ${L('de', 'of')} ${total}`));
+
+      const known = all.flatMap((x) => descs.get(x.key) || []);
+      const games = [...new Map(known.filter((d) => d.card).map((d) => {
+        const info = { appid: d.appid, foil: d.foil, id: `${d.appid}${d.foil ? '-foil' : ''}` };
+        return [info.id, { ...info, name: badgeName(d.game, d.foil), pageUrl: `${new URL(profileUrl, location.href).href.replace(/\/$/, '')}/gamecards/${d.appid}/${d.foil ? '?border=1' : ''}` }];
+      })).values()].filter((g) => !badges.has(g.id));
+      const count = (label) => (done, total) => progress(`${label}: ${done} ${L('de', 'of')} ${total}`);
+      await runBatches(games, async (g) => {
+        const badge = await loadBadge(g, true);
+        if (badge) badges.set(g.id, badge);
+      }, count(L('Lendo as suas insígnias', 'Reading your badges')));
+      const apps = [...new Set(known.filter((d) => d.marketable && d.appid !== 753).map((d) => d.appid))].filter((id) => !priced.has(id));
+      await runBatches(chunks(apps, GAMES_PER_SEARCH), async (group) => {
+        (await loadItemPrices(group, ['item_class_2', 'item_class_3', 'item_class_4', 'item_class_5'])).forEach((v, hash) => prices.set(hash, v));
+        group.forEach((id) => priced.add(id));
+      }, count(L('Consultando preços, grupos de jogos', 'Checking prices, groups of games')));
+
+      const [give, get] = lists.map(({ items, others }) => {
+        const rows = items.map((x) => ({ ...descs.get(x.key), key: x.key, qty: x.qty, read: descs.has(x.key) }));
+        return { rows, others, value: sum(rows.map((r) => r.qty * (prices.get(r.hash) || 0))), unpriced: sum(rows.filter((r) => !prices.get(r.hash)).map((r) => r.qty)) };
+      });
+      return { give, get, impact: offerImpact(badges, give.rows, get.rows) };
+    }
+
+    function resultHtml({ give, get, impact }) {
+      const total = (s) => sum(s.rows.map((r) => r.qty));
+      const things = (n) => `${n.toLocaleString(locale())} ${n === 1 ? L('item', 'item') : L('itens', 'items')}`;
+      const describe = (s) => {
+        const cards = sum(s.rows.filter((r) => r.card).map((r) => r.qty));
+        const rest = total(s) - cards + s.others;
+        const text = [cards && `${cards.toLocaleString(locale())} ${cards === 1 ? L('carta', 'card') : L('cartas', 'cards')}`, rest && (cards ? L(`mais ${things(rest)}`, `plus ${things(rest)}`) : things(rest))].filter(Boolean).join(' ') || L('nada', 'nothing');
+        return `${text}${s.value ? `, ${money(s.value)}` : ''}${s.unpriced + s.others ? ` <span class="sbc-muted">(${s.unpriced + s.others} ${L('sem preço', 'without a price')})</span>` : ''}`;
+      };
+      const names = (list) => list.map((x) => `${escapeHtml(x.name)}${x.n > 1 ? ` (${x.n})` : ''}`).join(', ');
+      const count = (list) => sum(list.map((x) => x.n));
+      const nGive = total(give) + give.others;
+      const nGet = total(get) + get.others;
+      const complete = !give.unpriced && !give.others && !get.unpriced && !get.others;
+      const diff = get.value - give.value;
+      const bad = [];
+      const good = [];
+      if (nGive && !nGet) bad.push(L('Você não recebe nada em troca.', 'You get nothing in return.'));
+      if (impact.broken.length) bad.push(L(`Desfaz ${count(impact.broken)} ${count(impact.broken) === 1 ? 'set pronto' : 'sets prontos'}: ${names(impact.broken)}.`, `Breaks ${count(impact.broken)} complete ${count(impact.broken) === 1 ? 'set' : 'sets'}: ${names(impact.broken)}.`));
+      if (impact.last.length) bad.push(L(`Você entrega a sua última cópia de ${count(impact.last)} ${count(impact.last) === 1 ? 'carta que ainda serve' : 'cartas que ainda servem'}: ${names(impact.last)}.`, `You give away your last copy of ${count(impact.last)} ${count(impact.last) === 1 ? 'card you still need' : 'cards you still need'}: ${names(impact.last)}.`));
+      // Diferença de um ou dois centavos é só variação do Mercado.
+      if (nGet && complete && diff < -2) bad.push(L(`Você perde ${money(-diff)} pelo preço do Mercado.`, `You lose ${money(-diff)} at Market prices.`));
+      if (impact.completed.length) good.push(L(`Completa ${count(impact.completed)} ${count(impact.completed) === 1 ? 'set' : 'sets'}: ${names(impact.completed)}.`, `Completes ${count(impact.completed)} ${count(impact.completed) === 1 ? 'set' : 'sets'}: ${names(impact.completed)}.`));
+      if (impact.missing.length) good.push(L(`Traz ${count(impact.missing)} ${count(impact.missing) === 1 ? 'carta que você não tem' : 'cartas que você não tem'}: ${names(impact.missing)}.`, `Brings ${count(impact.missing)} ${count(impact.missing) === 1 ? 'card you do not have' : 'cards you do not have'}: ${names(impact.missing)}.`));
+      if (nGive && complete && diff > 2) good.push(L(`Você ganha ${money(diff)} pelo preço do Mercado.`, `You gain ${money(diff)} at Market prices.`));
+      const notes = [];
+      const unread = [...give.rows, ...get.rows].filter((r) => !r.read).length;
+      if (unread || impact.unread) notes.push(L('A Steam não respondeu sobre parte dos itens: confira esses à mão.', 'Steam did not answer about some of the items: check those yourself.'));
+      if (impact.idle) notes.push(L(`${impact.idle} ${impact.idle === 1 ? 'carta recebida é' : 'cartas recebidas são'} de insígnia que você já levou ao máximo.`, `${impact.idle} received ${impact.idle === 1 ? 'card is' : 'cards are'} from a badge you already maxed out.`));
+      if (give.value || get.value) notes.push(L('Preços: menor anúncio no Mercado, sem descontar as taxas.', 'Prices: lowest Market listing, before fees.'));
+      const p = (cls) => (t) => `<p class="${cls}">${t}</p>`;
+      return { cls: bad.length ? 'sbc-bad' : good.length ? 'sbc-good' : '', html: `<p>${L('Você dá', 'You give')}: <b>${describe(give)}</b></p><p>${L('Você recebe', 'You get')}: <b>${describe(get)}</b></p>${bad.map(p('sbc-warn')).join('')}${good.map(p('sbc-gain')).join('')}${notes.map(p('sbc-muted')).join('')}` };
+    }
+
+    const setups = open.map((el) => {
+      const box = document.createElement('div');
+      box.className = 'sbc-offer';
+      el.querySelector('.tradeoffer_items_ctn').after(box);
+      const ask = (text, message = '') => {
+        box.innerHTML = `${message ? `<p class="sbc-warn">${escapeHtml(message)}</p>` : ''}<button type="button">${text}</button>`;
+        box.querySelector('button').addEventListener('click', () => queue(run));
+      };
+      const run = async () => {
+        box.className = 'sbc-offer';
+        const progress = (text) => { box.innerHTML = `<p class="sbc-muted" role="status">${escapeHtml(text)}</p>`; };
+        progress(L('Analisando a troca...', 'Checking the trade...'));
+        try {
+          const { cls, html } = resultHtml(await analyze(el, progress));
+          box.innerHTML = html;
+          if (cls) box.classList.add(cls);
+          return true;
+        } catch (e) {
+          ask(L('Tentar de novo', 'Try again'), e instanceof SessionError ? sessionText() : e instanceof BlockedError
+            ? L('A Steam limitou as consultas. Espere alguns minutos e tente de novo.', 'Steam limited the requests. Wait a few minutes and try again.')
+            : L('Não foi possível consultar a Steam. Tente de novo.', 'Could not reach Steam. Try again.'));
+          return false;
+        }
+      };
+      ask(L('Analisar esta troca', 'Check this trade'));
+      return run;
+    });
+
+    // Uma proposta de cada vez, para não multiplicar as consultas.
+    let last = Promise.resolve(true);
+    function queue(run) {
+      last = last.then(run);
+      return last;
+    }
+    (async () => {
+      for (const run of setups.slice(0, AUTO_OFFERS)) if (!(await queue(run))) return;
+    })();
+  }
+
   // ─── Criação de pacotes de cartas ─────────────────────────────────────────
 
   // Só compara: quem cria o pacote é a pessoa, no botão da Steam.
@@ -4216,7 +4401,7 @@
     module.exports = {
       xpForLevel, setsForLevel, readySets, maxNewSets, cardsForNewSets, toBook, buyNowPrice,
       orderPrice, unitPrice, newSetCost, planSets, parseMoney, formatLike, buildMultibuyUrls,
-      isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, purchaseRows, purchaseResult, multisellBids, realBid, packVerdict, gemItems, gemVerdict, gemView, craftArgs, scriptJson,
+      isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, purchaseRows, purchaseResult, parseOfferItems, parseHover, offerImpact, multisellBids, realBid, packVerdict, gemItems, gemVerdict, gemView, craftArgs, scriptJson,
       cardsOnOrder, parseOrders, applyOrders, spareSummary, cardLines, inventoryGames, quickPrice, receivedFrom, parseFees, marketableCards, buildMultisellUrls, fillMultisell, fitsOffers, arrangeOffers, tradeSets, tradeTargets, nextGroup, losesValue, canBeat, parseSetPrices, otherGames, byLikelyCost, moneyRate, maxedGames, walletTexts, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, parseProfiles, isNewer, reportItems, reportText, reportCsv, withFavorites,
       parseBadgeInfo, fillTrade, searchGroups, lowestCost,
     };
@@ -4224,5 +4409,6 @@
   else if (location.pathname.startsWith('/market/multisell')) runMultisell();
   else if (location.pathname.startsWith('/tradeoffer/new')) runTrade();
   else if (location.pathname.startsWith('/tradingcards/boostercreator')) runPacks();
+  else if (/^\/(id|profiles)\/[^/]+\/tradeoffers\b/.test(location.pathname)) runOffers();
   else runCounter();
 })();
