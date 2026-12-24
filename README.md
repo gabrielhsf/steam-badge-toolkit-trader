@@ -18,6 +18,7 @@ Script para a página de insígnias da Steam. Ele mostra quanto falta para o ní
 - **Troca repetidas com bots,** uma carta por outra do mesmo jogo, e mostra o valor dos dois lados.
 - **Prepara a compra** pelo menor preço ou com uma ordem de compra.
 - **Compara fundos e emoticons:** quanto valem em gemas e quanto você recebe vendendo. Depois, vende ou transforma em gemas os que você escolher.
+- **Mostra quais pacotes de cartas compensam** na página da Steam que cria pacotes com gemas.
 - **Prepara a venda** das cartas que sobram e mostra quanto você recebe, já sem as taxas.
 
 ## Instalar do zero
@@ -128,6 +129,18 @@ A aba **Gemas** mostra o que compensa mais para os seus fundos e emoticons.
 **Virar gemas não pode ser desfeito.** O script não sabe quais fundos e emoticons você usa no perfil: confira a lista antes de confirmar.
 
 Para transformar gemas em saldo, é preciso juntar sacos de 1.000 e vendê-los no Mercado; os valores já descontam as taxas. As cartas ficam de fora desta aba: para elas, use **Vender cartas** na aba de trocas.
+
+### Ver quais pacotes de cartas compensam
+
+![Painel de pacotes, com jogos de exemplo](docs/prints/pacotes-pt.png)
+
+Na página da Steam de [criação de pacotes](https://steamcommunity.com/tradingcards/boostercreator/), clique em **Comparar pacotes**. Para cada jogo, o painel mostra o custo das gemas e quanto você recebe, já sem as taxas:
+
+- **Vendendo agora:** o que o maior comprador paga pelo pacote.
+- **Anunciando:** o valor do menor anúncio. Pode demorar ou não vender, então olhe as **Vendas em 24 h**, lidas para os 10 pacotes que mais prometem.
+- **Abrindo:** a média de três cartas do jogo, anunciadas pelo menor preço. O resultado real depende das cartas que vierem.
+
+As gemas que você já tem contam pelo valor que renderiam à venda, e as que faltam, pelo preço de compra do saco. Clique no nome do jogo para selecioná-lo na página. O script só compara: quem cria o pacote é você, no botão da Steam, e as gemas gastas não voltam.
 
 ### Configurar
 

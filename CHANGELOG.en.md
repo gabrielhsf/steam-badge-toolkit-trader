@@ -4,6 +4,11 @@
 
 What changed for people using the script, newest version first. Versions up to 5.18.2 came out on December 22, 2026.
 
+## 5.23.0
+- New panel on Steam's **booster pack creator** page: compares the gem cost of each pack with what you get by selling it right away, listing it or opening it. It has search, sorting and the 24-hour sales of the best ones. It only compares: you are the one who creates the pack.
+- Faster **Gems** tab: looking for buyers now reads up to 50 items per request.
+- The script now runs on one more Steam page, `tradingcards/boostercreator`.
+
 ## 5.22.2
 - Fixed: on the **Gems** tab, the lowest price ran past the edge of its column.
 

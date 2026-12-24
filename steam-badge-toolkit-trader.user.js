@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.22.2
+// @version      5.23.0
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -14,6 +14,7 @@
 // @match        https://steamcommunity.com/market/multibuy*
 // @match        https://steamcommunity.com/market/multisell*
 // @match        https://steamcommunity.com/tradeoffer/new/*
+// @match        https://steamcommunity.com/tradingcards/boostercreator*
 // @connect      asf.justarchi.net
 // @connect      www.steamcardexchange.net
 // @grant        GM_getValue
@@ -26,7 +27,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.22.2';
+  const VERSION = '5.23.0';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -58,6 +59,8 @@
   const READ_STEP = 9; // insígnias lidas por etapa, das mais baratas para as mais caras
   const GEMS = '753-Gems';
   const GEM_SACK = '753-Sack of Gems';
+  const ITEMS_PER_BID = 50; // compradores por consulta: com 100, a página da Steam falha bem mais
+  const SHORT_LIST = 5; // linhas mostradas antes de "ver todos"
   const EARLY_CHECKS = 6; // preços a conferir, no máximo, para liberar a compra antes do fim da busca
   const ITEMS_PER_PURCHASE = 100; // a Steam recusa mais de 100 cartas diferentes por página
   const BOTS_URL = 'https://asf.justarchi.net/Api/Listing/Bots';
@@ -569,6 +572,34 @@
       const item = { ...x, qty, bid: x.book ? quickPrice(x.book, qty) || 0 : 0 };
       return [{ ...item, ...gemVerdict(item, sack, fees) }];
     });
+  }
+
+  // Maior comprador de cada item na página de venda múltipla da Steam.
+  // Sem comprador, ela sugere um valor qualquer: por isso o resultado só vale junto com a menor venda.
+  function multisellBids(doc) {
+    const out = new Map();
+    doc.querySelectorAll('input.market_multi_price_paid').forEach((el) => {
+      const hash = hashFromHref(el.closest('tr')?.querySelector('a.market_listing_item_name_link')?.getAttribute('href'));
+      if (hash) out.set(hash, parseMoney(el.getAttribute('value') || '') || 0);
+    });
+    return out;
+  }
+
+  // Um comprador de verdade fica sempre abaixo da menor venda, senão a venda já teria acontecido.
+  const realBid = (bid, sell) => (bid > 0 && (!sell || bid < sell) ? bid : 0);
+
+  // Lucro de um pacote de cartas em cada caminho, já sem as taxas. `cards` são as menores vendas das cartas do jogo.
+  // As gemas que a pessoa tem custam o que renderiam à venda; as que faltam, o preço de compra do saco.
+  function packVerdict({ goo, bid, sell, cards }, { owned, sack, sackAsk }, fees) {
+    const have = Math.min(goo, owned);
+    const cost = (have * sack + (goo - have) * sackAsk) / 1000;
+    const gets = (cents) => (cents > 0 ? receivedFrom(cents, fees) : 0);
+    const profit = (value) => (value ? Math.round(value - cost) : null);
+    const now = gets(realBid(bid, sell));
+    const later = gets(sell);
+    // Três cartas por pacote. Falta preço de alguma: não dá para calcular a média.
+    const open = cards?.length && cards.every((c) => c > 0) ? (3 * sum(cards.map(gets))) / cards.length : 0;
+    return { cost, now, later, open, profit: { now: profit(now), later: profit(later), open: profit(open) } };
   }
 
   function parseFees(html) {
@@ -1197,13 +1228,13 @@
     badges.forEach((b) => gameCache.set(b.id, { at: Date.now(), prices: byApp.get(String(b.appid)), full: start > 0 && start >= total }));
   }
 
-  // Menor venda dos fundos e emoticons de um grupo de jogos.
-  async function loadItemPrices(appids) {
+  // Menor venda dos itens de um grupo de jogos: por padrão, fundos e emoticons.
+  async function loadItemPrices(appids, classes = ['item_class_3', 'item_class_4']) {
     const out = new Map();
     for (let start = 0, total = 1; start < total; ) {
       const res = await marketQuery('actions', 'Search', {
         appid: 753, strQuery: '', start, count: 100,
-        filters: { Game: appids.map((id) => `app_${id}`), item_class: ['item_class_3', 'item_class_4'] },
+        filters: { Game: appids.map((id) => `app_${id}`), item_class: classes },
       });
       const results = res?.results || [];
       if (!results.length) break;
@@ -1212,6 +1243,23 @@
       total = res.total_count || 0;
       start += results.length;
     }
+    return out;
+  }
+
+  const chunks = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+
+  // Maior comprador de muitos itens com poucas consultas. O que a Steam não respondeu fica fora do resultado.
+  async function loadBids(hashes, onProgress) {
+    const out = new Map();
+    await runBatches(chunks(hashes, ITEMS_PER_BID), async (group) => {
+      const url = buildMultisellUrls(group.map((hash) => ({ hash, qty: 1 })), 'x')[0].replace(/&sbc=x$/, '');
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        if (attempt) await sleep(1000);
+        const bids = multisellBids(await fetchDoc(url));
+        bids.forEach((v, hash) => out.set(hash, v));
+        if (bids.size) return;
+      }
+    }, onProgress);
     return out;
   }
 
@@ -1790,6 +1838,17 @@
     #sbc_panel .sbc-summary .sbc-pick th:nth-child(3){width:16%}
     #sbc_panel .sbc-pick td input[type=number]{width:52px;font-size:13px}
     #sbc_panel .sbc-filters{padding-top:0}
+    #sbc_panel .sbc-packs{table-layout:fixed}
+    #sbc_panel .sbc-packs td{vertical-align:top;overflow-wrap:anywhere}
+    #sbc_panel .sbc-packs th:first-child{width:30%}
+    #sbc_panel .sbc-packs th button{background:none;color:#8f98a0;padding:0;font-size:12px}
+    #sbc_panel .sbc-packs th button:hover,#sbc_panel .sbc-packs th[aria-sort] button{color:#fff}
+    #sbc_panel .sbc-packs th[aria-sort] button{text-decoration:underline}
+    #sbc_panel .sbc-packs td button{text-align:left}
+    #sbc_panel .sbc-packs tr.sbc-on td{background:rgba(102,192,244,.12)}
+    #sbc_panel .sbc-gain{color:#a4d007}
+    #sbc_panel input.sbc-search[type=text]{width:180px;height:32px}
+    #sbc_panel .sbc-title{margin:0;font-size:16px;font-weight:400;color:#fff}
     #sbc_panel h3{font-size:14px;font-weight:400;color:#fff;margin:16px 0 0}
     #sbc_panel .sbc-warn{color:#f0b070}
     #sbc_panel .sbc-muted{color:#8f98a0}
@@ -2677,7 +2736,6 @@
     }
 
     const summary = () => spareSummary(applyOrders([...loaded(), ...extras.values()], st.orders));
-    const SHORT_LIST = 5;
 
     // Cartas do grupo que dá para vender: fora as prometidas em propostas abertas e as que o Mercado não aceita.
     const sellList = (key) => {
@@ -2732,7 +2790,7 @@
         const sack = items.length ? receivedFrom(sackBid, st.fees) : 0;
 
         const apps = [...new Set(items.map((x) => x.appid))];
-        const groups = Array.from({ length: Math.ceil(apps.length / GAMES_PER_SEARCH) }, (_, i) => apps.slice(i * GAMES_PER_SEARCH, (i + 1) * GAMES_PER_SEARCH));
+        const groups = chunks(apps, GAMES_PER_SEARCH);
         const prices = new Map();
         const priced = new Set();
         await runBatches(groups, async (group) => {
@@ -2755,14 +2813,25 @@
           .map((x) => ({ ...x, goo: goo[x.appid], sell: prices.get(x.hash) || 0 }));
         // Toda ordem de compra aberta fica abaixo da menor venda, senão já teria sido atendida.
         // Só vale consultar quando ainda sobra espaço para ela ganhar das gemas.
-        const bids = list.filter((x) => x.marketable && (!x.sell || (x.sell > st.fees.lowest && receivedFrom(x.sell - 1, st.fees) > (x.goo * sack) / 1000)));
+        const beats = (cents, x) => receivedFrom(cents, st.fees) > (x.goo * sack) / 1000;
+        let bids = list.filter((x) => x.marketable && (!x.sell || (x.sell > st.fees.lowest && beats(x.sell - 1, x))));
+        const looking = L('Procurando compradores', 'Looking for buyers');
+        // Primeiro muitos itens por consulta; um a um, só o que pode ganhar das gemas ou ficou sem resposta.
+        const seen = st.stop ? new Map() : await loadBids(bids.map((x) => x.hash), () => showBusy(`${looking}...`)).catch(soft) || new Map();
+        bids = bids.filter((x) => {
+          const bid = seen.get(x.hash);
+          if (bid === undefined || (!x.sell && bid)) return true;
+          const real = realBid(bid, x.sell);
+          x.checked = !real; // sem comprador
+          return !!real && beats(real, x);
+        });
         await runBatches(bids, async (x) => {
           if (st.stop) return;
           const book = await loadBook(x.hash);
           x.book = book;
           x.sell = book?.sell[0]?.[0] || x.sell;
           x.checked = true;
-        }, count(L('Procurando compradores', 'Looking for buyers')));
+        }, count(looking));
         const done = list.filter((x) => !bids.includes(x) || x.checked);
         st.gems = { list: done, sack, sackBid, at, owned, unread: items.length - done.length };
       } catch (e) {
@@ -2931,7 +3000,7 @@
           ${st.gemSpare ? `<span class="sbc-muted">${L('Uma cópia de cada fica guardada e não entra na lista.', 'One copy of each is kept and is not on the list.')}</span>` : ''}</div>` : ''}
         <div class="sbc-result">${st.error ? `<p class="sbc-warn">${escapeHtml(st.error)}</p>` : ''}${st.gemNote ? `<p><b>${escapeHtml(st.gemNote)}</b></p>` : ''}${g && !g.list.length && !g.unread && !st.gemNote ? `<p>${L('Não há fundos nem emoticons que possam virar gemas no seu inventário.', 'There are no backgrounds or emoticons in your inventory that can become gems.')}</p>` : ''}${g?.unread ? `<p class="sbc-warn">${L(`Ficaram ${g.unread} item(ns) sem comparar. Clique em "Comparar de novo" para completar.`, `${g.unread} item(s) were not compared. Click "Compare again" to finish.`)}</p>` : ''}
           ${!g?.list.length ? '' : st.grind ? grindHtml() : selling ? sellHtml() : `<div class="sbc-summary sbc-gems">${groups.map(table).join('')}
-            <p class="sbc-muted">${L(`O valor de cima é o que você recebe, já sem as taxas, e o preço embaixo é o que o comprador paga. As taxas são duas, a da Steam e a do jogo, e cada uma custa pelo menos ${money(st.fees.min)} por item: por isso elas pesam mais no que é barato. As gemas só podem ser vendidas em sacos de 1.000.`, `The amount on top is what you receive, with fees already taken out, and the price below is what the buyer pays. There are two fees, Steam's and the game's, and each costs at least ${money(st.fees.min)} per item, so they weigh more on cheap items. Gems can only be sold in sacks of 1,000.`)}</p></div>`}</div>`;
+            <p class="sbc-muted">${L(`O valor de cima é o que você recebe, já sem as taxas, e o preço embaixo é o que o comprador paga. As taxas são duas, a da Steam e a do jogo, e cada uma custa pelo menos ${money(st.fees.min)} por item: por isso elas pesam mais no que é barato. As gemas só podem ser vendidas em sacos de 1.000. <a href="https://steamcommunity.com/tradingcards/boostercreator/" target="_blank">Ver quais pacotes de cartas compensam</a>`, `The amount on top is what you receive, with fees already taken out, and the price below is what the buyer pays. There are two fees, Steam's and the game's, and each costs at least ${money(st.fees.min)} per item, so they weigh more on cheap items. Gems can only be sold in sacks of 1,000. <a href="https://steamcommunity.com/tradingcards/boostercreator/" target="_blank">See which booster packs pay off</a>`)}</p></div>`}</div>`;
     }
 
     // `items` vem da aba Gemas, já escolhido; sem ele, são as cartas do grupo.
@@ -3919,6 +3988,176 @@
     return { rows: [...new Map(rows.map((r) => [r.id, r])).values()], failed, maxed };
   }
 
+  // ─── Criação de pacotes de cartas ─────────────────────────────────────────
+
+  // Só compara: quem cria o pacote é a pessoa, no botão da Steam.
+  function runPacks() {
+    const area = document.querySelector('.booster_creator_area');
+    const page = () => unsafeWindow.CBoosterCreatorPage;
+    const games = Object.values(page()?.sm_rgBoosterData || {});
+    if (!area || !games.length) return;
+    const balance = walletTexts(document.querySelector('#header_wallet_balance')).balance;
+    const money = (cents) => formatLike(balance || 'R$ 0,00', Math.round(cents));
+    const gemsOwned = () => Number(page().sm_flUserGooAmount) || 0;
+    const st = { busy: '', error: '', note: '', rows: null, view: 'now', sort: '', query: '', all: false, stop: false };
+
+    const style = document.createElement('style');
+    style.textContent = CSS;
+    const panel = document.createElement('div');
+    panel.id = 'sbc_panel';
+    const root = document.createElement('div');
+    panel.append(style, root);
+    area.before(panel);
+
+    const picked = () => decodeURIComponent(location.hash.slice(1));
+    const showBusy = (text) => {
+      st.busy = text;
+      const el = root.querySelector('.sbc-busy');
+      if (el) el.textContent = text;
+    };
+    const count = (label) => (done, total) => showBusy(`${label}: ${done} ${L('de', 'of')} ${total}`);
+
+    async function load() {
+      Object.assign(st, { error: '', note: '', rows: null, stop: false, all: false, sort: '', busy: L('Lendo o preço das gemas...', 'Reading the gem price...') });
+      draw();
+      try {
+        const fees = await request(buildMultisellUrls([{ hash: GEM_SACK, qty: 1 }], 'x')[0].replace(/&sbc=x$/, '')).then(parseFees);
+        priceCache.delete(GEM_SACK);
+        const book = await loadBook(GEM_SACK);
+        const sackBid = quickPrice(book, 1);
+        const sackAsk = book?.sell[0]?.[0];
+        if (!fees || !sackBid || !sackAsk) throw new Error('Taxas ou preço das gemas não lidos');
+        restorePrices(book.currency);
+        const gems = { owned: gemsOwned(), sack: receivedFrom(sackBid, fees), sackAsk };
+
+        const packs = new Map();
+        await runBatches(chunks(games, ITEMS_PER_BID), async (group) => {
+          if (st.stop) return;
+          (await loadItemPrices(group.map((g) => g.appid), ['item_class_5'])).forEach((sell, hash) => packs.set(hash.split('-')[0], { hash, sell }));
+        }, count(L('Consultando pacotes, grupos de jogos', 'Checking packs, groups of games')));
+
+        const found = games.filter((g) => packs.has(String(g.appid)));
+        const bids = st.stop ? new Map() : await loadBids(found.map((g) => packs.get(String(g.appid)).hash), count(L('Procurando compradores, grupos de jogos', 'Looking for buyers, groups of games')));
+        const badges = found.map((g) => ({ id: String(g.appid), appid: g.appid, foil: false }));
+        await runBatches(chunks(badges.filter((b) => !hasAllPrices(b)), GAMES_PER_SEARCH), async (group) => {
+          if (!st.stop) await loadGroupPrices(group);
+        }, count(L('Consultando as cartas, grupos de jogos', 'Checking the cards, groups of games')));
+
+        const rate = (r) => Object.assign(r, packVerdict(r, gems, fees));
+        const rows = found.map((g) => {
+          const id = String(g.appid);
+          const pack = packs.get(id);
+          return rate({ id, game: g, name: g.name, goo: Number(g.price), hash: pack.hash, sell: pack.sell, bid: bids.get(pack.hash) || 0, asked: bids.has(pack.hash),
+            cards: hasAllPrices({ id }) ? [...gameCache.get(id).prices.values()] : [] });
+        });
+        // O que parece lucro é conferido nas ofertas abertas, uma a uma.
+        await runBatches(rows.filter((r) => r.profit.now > 0 || !r.asked), async (r) => {
+          if (st.stop) return;
+          const real = await loadBook(r.hash);
+          if (!real) return;
+          r.asked = true;
+          r.bid = quickPrice(real, 1) || 0;
+          r.sell = real.sell[0]?.[0] || 0;
+          rate(r);
+        }, count(L('Conferindo os compradores', 'Confirming the buyers')));
+        // Anunciar só adianta se o pacote vende: olha as vendas dos que mais prometem.
+        const best = rows.filter((r) => r.profit.now > 0 || r.profit.later > 0).sort((a, b) => b.profit.later - a.profit.later).slice(0, 10);
+        await runBatches(best, async (r) => {
+          if (st.stop) return;
+          const data = JSON.parse(await request(`https://steamcommunity.com/market/priceoverview/?${new URLSearchParams({ appid: '753', currency: String(book.currency || 1), market_hash_name: r.hash })}`));
+          if (data?.success) r.sold = Number(String(data.volume || '0').replace(/\D/g, ''));
+        }, count(L('Vendo as vendas das últimas 24 horas', 'Checking the sales of the last 24 hours'))).catch(() => {});
+        savePrices(book.currency);
+        Object.assign(st, { rows, fees, gems, sackBid, at: Date.now(), missing: games.length - found.length });
+        st.view = ['now', 'later', 'open'].find((k) => rows.some((r) => r.profit[k] > 0)) || 'all';
+        if (st.stop) st.note = L('Busca interrompida: a lista pode estar incompleta.', 'Search stopped: the list may be incomplete.');
+      } catch (e) {
+        st.error = e instanceof SessionError ? sessionText() : e instanceof BlockedError
+          ? L('A Steam limitou as consultas. Espere alguns minutos e tente de novo.', 'Steam limited the requests. Wait a few minutes and try again.')
+          : L('Não foi possível consultar a Steam. Tente de novo.', 'Could not reach Steam. Try again.');
+      }
+      st.busy = '';
+      draw();
+    }
+
+    const sorters = {
+      name: (a, b) => a.name.localeCompare(b.name),
+      goo: (a, b) => a.goo - b.goo,
+      ...Object.fromEntries(['now', 'later', 'open'].map((k) => [k, (a, b) => (b.profit[k] ?? -Infinity) - (a.profit[k] ?? -Infinity) || 0])),
+      sold: (a, b) => (b.sold ?? -1) - (a.sold ?? -1),
+    };
+    const top = (r) => Math.max(...Object.values(r.profit).map((v) => v ?? -Infinity));
+
+    function tableHtml() {
+      const query = st.query.trim().toLowerCase();
+      const list = st.rows.filter((r) => (st.view === 'all' || r.profit[st.view] > 0) && r.name.toLowerCase().includes(query))
+        .sort(sorters[st.sort] || sorters[st.view] || ((a, b) => top(b) - top(a) || 0));
+      if (!list.length) return `<p>${query ? L('Nenhum jogo com esse nome nesta lista.', 'No game with that name on this list.') : L('Nenhum pacote dá lucro deste jeito agora.', 'No pack makes a profit this way right now.')}</p>`;
+      const shown = st.all ? list : list.slice(0, SHORT_LIST * 2);
+      const head = (key, text, num = true) => `<th ${num ? 'class="sbc-num"' : ''} ${(st.sort || st.view) === key ? 'aria-sort="other"' : ''}><button data-sort="${key}">${text}</button></th>`;
+      const cell = (value, profit, none) => `<td class="sbc-num">${value ? `${money(value)}<div class="${profit > 0 ? 'sbc-gain' : 'sbc-muted'}">${profit ? `${profit > 0 ? L('lucro', 'profit') : L('perda', 'loss')} ${money(Math.abs(profit))}` : L('empata', 'break-even')}</div>` : `<span class="sbc-muted">${none}</span>`}</td>`;
+      const on = picked();
+      return `<table class="sbc-packs"><tr>${head('name', L('Jogo', 'Game'), false)}${head('goo', L('Custo', 'Cost'))}${head('now', L('Vendendo agora', 'Selling now'))}${head('later', L('Anunciando', 'Listing'))}${head('open', L('Abrindo', 'Opening'))}${head('sold', L('Vendas em 24 h', 'Sold in 24 h'))}</tr>
+        ${shown.map((r) => `<tr ${on === r.id ? 'class="sbc-on"' : ''}><td><button class="sbc-link" data-pack="${r.id}">${escapeHtml(r.name)}</button>
+          <div class="sbc-muted">${r.game.unavailable ? `${L('já criado', 'already created')}${r.game.available_at_time ? `, ${L('de novo em', 'again on')} ${escapeHtml(r.game.available_at_time)}` : ''}` : `<a href="https://steamcommunity.com/market/listings/753/${encodeURIComponent(r.hash)}" target="_blank">${L('ver no Mercado', 'view on the Market')}</a>`}</div></td>
+          <td class="sbc-num">${money(r.cost)}<div class="sbc-muted">${r.goo.toLocaleString(locale())} ${L('gemas', 'gems')}</div></td>
+          ${cell(r.now, r.profit.now, r.asked ? L('sem comprador', 'no buyer') : L('não lido', 'not read'))}${cell(r.later, r.profit.later, L('sem anúncio', 'no listing'))}${cell(r.open, r.profit.open, L('sem preço', 'no price'))}
+          <td class="sbc-num">${r.sold === undefined ? '<span class="sbc-muted">-</span>' : r.sold.toLocaleString(locale())}</td></tr>`).join('')}</table>
+        ${list.length > SHORT_LIST * 2 ? `<button class="sbc-link" data-act="all">${st.all ? L('ver menos', 'show less') : L(`ver todos (${list.length})`, `show all (${list.length})`)}</button>` : ''}`;
+    }
+
+    function drawTable() {
+      const el = root.querySelector('.sbc-table');
+      if (el) el.innerHTML = tableHtml();
+    }
+
+    function draw() {
+      const off = st.busy ? 'disabled' : '';
+      const g = st.gems;
+      const time = st.at ? new Date(st.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) : '';
+      const views = [['now', L('Lucro vendendo agora', 'Profit selling now')], ['later', L('Lucro anunciando', 'Profit listing')], ['open', L('Lucro abrindo', 'Profit opening')], ['all', L('Todos', 'All')]];
+      const size = (k) => st.rows.filter((r) => k === 'all' || r.profit[k] > 0).length;
+      root.innerHTML = `<div class="sbc-head"><h2 class="sbc-title">${L('Quais pacotes compensam', 'Which packs pay off')}</h2></div>
+        <div class="sbc-controls"><p class="sbc-muted sbc-help">${st.rows
+          ? L(`<b>Saco de 1.000 gemas:</b> você recebe ${money(g.sack)} vendendo e paga ${money(g.sackAsk)} comprando, lido às ${time}. Você tem ${g.owned.toLocaleString(locale())} gemas.`, `<b>Sack of 1,000 gems:</b> you receive ${money(g.sack)} selling and pay ${money(g.sackAsk)} buying, read at ${time}. You have ${g.owned.toLocaleString(locale())} gems.`)
+          : L('Compara o custo das gemas de cada pacote com o que você recebe vendendo o pacote ou as cartas dele. Só compara: quem cria o pacote é você.', 'Compares the gem cost of each pack with what you get by selling the pack or its cards. It only compares: you are the one who creates the pack.')}</p>
+          <span class="sbc-busy sbc-muted" role="status">${escapeHtml(st.busy)}</span>
+          ${st.busy ? `<button data-act="stop">${L('Parar', 'Stop')}</button>` : ''}
+          <button class="${st.rows ? '' : 'sbc-calc'}" data-act="load" ${off}>${st.rows ? L('Comparar de novo', 'Compare again') : L(`Comparar pacotes (${games.length})`, `Compare packs (${games.length})`)}</button></div>
+        ${st.rows ? `<div class="sbc-controls sbc-filters">${segHtml('sbc_packview', L('Mostrar', 'Show'), views.map(([k, text]) => [k, st.view === k, `${text} (${size(k)})`]))}
+          <input type="text" class="sbc-search" data-act="search" value="${escapeHtml(st.query)}" placeholder="${L('Buscar jogo', 'Search game')}" aria-label="${L('Buscar jogo', 'Search game')}"></div>` : ''}
+        <div class="sbc-result">${st.error ? `<p class="sbc-warn">${escapeHtml(st.error)}</p>` : ''}${st.note ? `<p class="sbc-warn">${escapeHtml(st.note)}</p>` : ''}${st.rows ? `<div class="sbc-table">${tableHtml()}</div>
+          <p class="sbc-muted">${L('Os valores são o que você recebe, já sem as taxas. <b>Custo:</b> as gemas que você tem valem o que renderiam à venda; as que faltam, o preço de compra do saco. <b>Anunciando:</b> pelo menor anúncio, e pode demorar ou não vender; poucas vendas em 24 h são mau sinal. <b>Abrindo:</b> média de três cartas do jogo pelo menor anúncio de cada uma; você pode tirar cartas que valem menos.', 'The amounts are what you receive, with fees already taken out. <b>Cost:</b> gems you own count as what they would sell for; missing ones, as the price of buying the sack. <b>Listing:</b> at the lowest listing, and it may take long or never sell; few sales in 24 h is a bad sign. <b>Opening:</b> average of three cards of the game at the lowest listing of each; you may get cards that are worth less.')}</p>
+          ${st.missing ? `<p class="sbc-muted">${L(`${st.missing} jogo(s) sem pacote à venda no Mercado ficaram de fora.`, `${st.missing} game(s) with no pack for sale on the Market were left out.`)}</p>` : ''}` : ''}</div>`;
+    }
+
+    root.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.act === 'load') load();
+      else if (b.dataset.act === 'stop') st.stop = true;
+      else if (b.dataset.act === 'all') { st.all = !st.all; drawTable(); }
+      else if (b.dataset.sort) { st.sort = b.dataset.sort; drawTable(); }
+      else if (b.dataset.pack) {
+        // A própria página da Steam escolhe o jogo pelo endereço.
+        location.hash = b.dataset.pack;
+        drawTable();
+        area.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      }
+    });
+    root.addEventListener('change', (e) => {
+      if (e.target.name !== 'sbc_packview') return;
+      Object.assign(st, { view: e.target.value, sort: '', all: false });
+      drawTable();
+    });
+    root.addEventListener('input', (e) => {
+      if (e.target.dataset.act !== 'search') return;
+      st.query = e.target.value;
+      drawTable();
+    });
+    draw();
+  }
+
   async function runCounter() {
     if (!(await waitForElement('.badge_row'))) return;
     renderExport(() => L('Lendo insígnias...', 'Reading badges...'));
@@ -3977,12 +4216,13 @@
     module.exports = {
       xpForLevel, setsForLevel, readySets, maxNewSets, cardsForNewSets, toBook, buyNowPrice,
       orderPrice, unitPrice, newSetCost, planSets, parseMoney, formatLike, buildMultibuyUrls,
-      isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, purchaseRows, purchaseResult, gemItems, gemVerdict, gemView, craftArgs, scriptJson,
+      isExpectedCard, parseLevel, parseBadgePage, parseBadgeRows, lastPage, fillMultibuy, purchaseRows, purchaseResult, multisellBids, realBid, packVerdict, gemItems, gemVerdict, gemView, craftArgs, scriptJson,
       cardsOnOrder, parseOrders, applyOrders, spareSummary, cardLines, inventoryGames, quickPrice, receivedFrom, parseFees, marketableCards, buildMultisellUrls, fillMultisell, fitsOffers, arrangeOffers, tradeSets, tradeTargets, nextGroup, losesValue, canBeat, parseSetPrices, otherGames, byLikelyCost, moneyRate, maxedGames, walletTexts, planSwaps, applyOffers, settleOffers, buildTradeUrl, findItems, alignQty, sideValue, estimatedHashes, detectLang, sortBots, parseTradeLinks, parseProfiles, isNewer, reportItems, reportText, reportCsv, withFavorites,
       parseBadgeInfo, fillTrade, searchGroups, lowestCost,
     };
   } else if (location.pathname.startsWith('/market/multibuy')) runMultibuy();
   else if (location.pathname.startsWith('/market/multisell')) runMultisell();
   else if (location.pathname.startsWith('/tradeoffer/new')) runTrade();
+  else if (location.pathname.startsWith('/tradingcards/boostercreator')) runPacks();
   else runCounter();
 })();

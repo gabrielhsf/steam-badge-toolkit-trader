@@ -26,6 +26,10 @@ function fake(lang, shot, version) {
   // nome: [jogo, tipo, cópias, menor venda, maior ordem]
   const extras = Object.fromEntries((pt ? [['Fundo azul', 101, 3, 2, 37, 35], ['Fundo da noite', 101, 3, 1, 36, 35], [':sorriso:', 102, 4, 3, 29, 26], ['Fundo raro', 103, 3, 1, 174, 0], [':estrela:', 104, 4, 1, 72, 68], [':nave:', 105, 4, 2, 18, 0]] : [['Blue background', 101, 3, 2, 37, 35], ['Night background', 101, 3, 1, 36, 35], [':smile:', 102, 4, 3, 29, 26], ['Rare background', 103, 3, 1, 174, 0], [':star:', 104, 4, 1, 72, 68], [':ship:', 105, 4, 2, 18, 0]]).map(([n, ...x]) => [`${x[0]}-${n}`, x]));
   const goo = { 101: pt ? 100 : 150, 102: pt ? 80 : 120, 103: 10, 104: 20, 105: 10 };
+  // jogo: [gemas, menor venda do pacote, maior ordem, vendas em 24 h, menor venda de cada carta]
+  const packs = Object.fromEntries([[500, 420, 395, 14, 95], [400, 260, 240, 6, 62], [1000, 398, 350, 2, 88], [750, 520, 0, 0, 110], [1200, 150, 140, 31, 38], [857, 180, 172, 9, 45], [600, 230, 214, 5, 105], [1000, 96, 88, 0, 24]].map((x, i) => [201 + i, x]));
+  const packName = (id) => `${pt ? 'Jogo' : 'Game'} ${letter(id - 100)}`;
+  const packHash = (id) => `${id}-${packName(id)} Booster Pack`;
   const bots = { '76561197960265729': { 102: [0, 1, 5, 1, 1] }, '76561197960265730': { 103: [1, 1, 1, 4, 1, 0], 105: [0, 6, 1, 1, 1, 1] }, '76561197960265731': { 104: [3, 0, 1, 1, 3] }, '76561197960265732': { 102: [1, 1, 3, 1, 1] } };
   const store = { sbc_lang: lang, sbc_tab: shot === 'nivel' ? 'level' : shot === 'gemas' ? 'gems' : 'trades', ...(shot === 'nivel' && { sbc_auto: false }) };
   window.GM_getValue = (k) => store[k];
@@ -36,6 +40,19 @@ function fake(lang, shot, version) {
   window.fetch = async (u) => {
     const url = new URL(u);
     const ok = (v) => ({ ok: true, status: 200, text: async () => (typeof v === 'string' ? v : JSON.stringify(v)) });
+    if (shot === 'pacotes' && url.pathname === '/market/priceoverview/') return ok({ success: true, volume: String(packs[url.searchParams.get('market_hash_name').split('-')[0]][3]) });
+    if (shot === 'pacotes' && url.searchParams.get('qp')) {
+      const [query, hash] = JSON.parse(url.searchParams.get('qp'));
+      const cents = (c) => `R$ ${(c / 100).toFixed(2)}`;
+      if (url.searchParams.get('q') === 'Search') {
+        const ids = query.filters.Game.map((app) => app.slice(4));
+        const results = query.filters.item_class[0] === 'item_class_5' ? ids.map((id) => ({ strHash: packHash(id), strMinSellSubtotal: cents(packs[id][1]) }))
+          : ids.flatMap((id) => [0, 1, 2, 3, 4].map((i) => ({ strHash: `${id}-${card(i)}`, strMinSellSubtotal: cents(packs[id][4] + i * 3) })));
+        return ok({ data: { total_count: results.length, results } });
+      }
+      const [, low, high] = packs[hash.split('-')[0]] || [0, 360, 358];
+      return ok({ data: { success: true, data: { rgCompactSellOrders: [low, 50], rgCompactBuyOrders: high ? [high, 50] : [], eCurrency: 7 } } });
+    }
     const own = url.pathname.match(/ajaxgetbadgeinfo\/(\d+)/);
     if (own) return ok({ eresult: 1, badgedata: { level: known[own[1]][2] || 0, bMaxed: !!known[own[1]][2], rgCards: known[own[1]][0].map((owned, i) => (
       { title: card(i), owned, markethash: hash(own[1], i), imgurl: img(+own[1], i) })) } });
@@ -68,9 +85,21 @@ function fake(lang, shot, version) {
   document.body.innerHTML = `<div id="global_actions" hidden><a class="user_avatar" href="https://steamcommunity.com/id/exemplo/"></a></div><a id="header_wallet_balance" hidden>${pt ? 'R$ 25,00' : '$25.00'}</a>
     <div class="profile_xp_block"><div hidden><span class="friendPlayerLevelNum">24</span><span class="profile_xp_block_xp">XP 4,210</span></div></div>${rows.join('')}`;
   document.body.append(Object.assign(document.createElement('script'), { textContent: 'g_steamID = "76561197960265728";' }));
+  if (shot === 'pacotes') {
+    document.body.innerHTML = `<a id="header_wallet_balance" hidden>${pt ? 'R$ 25,00' : '$25.00'}</a><div class="booster_creator_area"></div>`;
+    window.unsafeWindow = window;
+    window.CBoosterCreatorPage = { sm_flUserGooAmount: 640, sm_rgBoosterData: Object.fromEntries(Object.entries(packs).map(([id, x]) => [id, { appid: Number(id), name: packName(id), series: 1, price: String(x[0]) }])) };
+  }
   const wait = async (fn) => { while (!fn()) await new Promise((r) => setTimeout(r, 50)); };
   const $ = (q) => document.querySelector(q);
   window.addEventListener('load', async () => {
+    if (shot === 'pacotes') {
+      $('[data-act=load]').click();
+      await wait(() => $('[name=sbc_packview]'));
+      $('[name=sbc_packview][value=all]').click();
+      document.title = `altura:${Math.ceil(document.documentElement.getBoundingClientRect().height)}`;
+      return;
+    }
     await wait(() => $('#sbc_panel [data-tab]') && $('#sbc_counter_badge button'));
     await new Promise((r) => setTimeout(r, 300));
     if (shot === 'config') $('[data-act=settings]').click();
@@ -91,9 +120,10 @@ function fake(lang, shot, version) {
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prints-'));
 for (const lang of ['pt', 'en'])
-  for (const shot of ['nivel', 'trocas', 'repetidas', 'vender', 'gemas', 'config']) {
+  for (const shot of ['nivel', 'trocas', 'repetidas', 'vender', 'gemas', 'pacotes', 'config']) {
     const page = path.join(dir, `${lang}-${shot}.html`);
-    const safe = SCRIPT.replace(/<\/script/g, '<\\/script').replace(/<!--/g, '<\\!--');
+    // O endereço decide qual painel abre: em arquivo local, a página de pacotes é indicada aqui.
+    const safe = (shot === 'pacotes' ? SCRIPT.replace("location.pathname.startsWith('/tradingcards/boostercreator')", 'true') : SCRIPT).replace(/<\/script/g, '<\\/script').replace(/<!--/g, '<\\!--');
     fs.writeFileSync(page, `<!DOCTYPE html><html lang="${lang}"><meta charset="utf-8"><style>html{background:#1b2838}body{margin:0;padding:1px 16px;font-family:Arial,sans-serif}</style><body></body>
       <script>(${fake})('${lang}','${shot}','${VERSION}')</script><script>${safe}</script></html>`);
     const chrome = (...args) => execFileSync(CHROME, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--user-data-dir=${dir}/perfil`,

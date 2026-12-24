@@ -4,6 +4,11 @@
 
 O que mudou para quem usa o script, da versão mais nova para a mais antiga. As versões até a 5.18.2 saíram em 22/12/2026.
 
+## 5.23.0
+- Novo painel na página da Steam de **criação de pacotes de cartas:** compara o custo em gemas de cada pacote com o que você recebe vendendo na hora, anunciando ou abrindo o pacote. Tem busca, ordenação e as vendas em 24 horas dos melhores. Só compara: quem cria o pacote é você.
+- Aba **Gemas** mais rápida: a procura por compradores lê até 50 itens por consulta.
+- O script passa a funcionar em mais uma página da Steam, `tradingcards/boostercreator`.
+
 ## 5.22.2
 - Corrigido: na aba **Gemas**, o preço mínimo passava da borda da coluna.
 

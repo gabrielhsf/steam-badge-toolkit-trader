@@ -20,6 +20,7 @@ A userscript for the Steam badges page. It shows how far you are from the level 
 - **Trades duplicates with bots,** one card for another from the same game, showing the value of both sides.
 - **Prepares the purchase** at the lowest price or as a buy order.
 - **Compares backgrounds and emoticons:** what they are worth as gems and how much you get by selling. Then it sells or turns into gems the ones you choose.
+- **Shows which booster packs pay off** on the Steam page that creates packs with gems.
 - **Prepares the sale** of leftover cards and shows what you receive, with fees already taken out.
 
 ## Install from scratch
@@ -130,6 +131,18 @@ The **Gems** tab shows what pays off more for your backgrounds and emoticons.
 **Turning items into gems cannot be undone.** The script does not know which backgrounds and emoticons you use on your profile: check the list before you confirm.
 
 To turn gems into wallet balance, you need to pack them into sacks of 1,000 and sell those on the Market; the amounts already exclude the fees. Cards are not on this tab: for those, use **Sell cards** on the trade tab.
+
+### See which booster packs pay off
+
+![Packs panel, with sample games](docs/prints/pacotes-en.png)
+
+On Steam's [booster pack creator](https://steamcommunity.com/tradingcards/boostercreator/) page, click **Compare packs**. For each game, the panel shows the gem cost and what you receive, with fees already taken out:
+
+- **Selling now:** what the highest buyer pays for the pack.
+- **Listing:** the amount of the lowest listing. It may take long or never sell, so check **Sold in 24 h**, read for the 10 most promising packs.
+- **Opening:** the average of three cards of the game, listed at the lowest price. The real result depends on the cards you get.
+
+Gems you already own count as what they would sell for, and missing ones as the price of buying the sack. Click a game's name to select it on the page. The script only compares: you are the one who creates the pack, with Steam's button, and spent gems do not come back.
 
 ### Settings
 

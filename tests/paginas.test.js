@@ -1162,6 +1162,29 @@ test('aba Gemas: compara, guarda as gemas por jogo e não envia nada', async () 
   assert.equal(a.opened.length, 0);
 });
 
+test('aba Gemas: consulta em bloco dispensa a leitura um a um de quem não tem comprador', async () => {
+  const items = { '60-Sem': [174, 190], '61-Baixo': [174, 20], '62-Bom': [174, 170], '63-Calado': [174, null] };
+  const inv = gemInventory(Object.keys(items).map((h) => [h, 3, 1]));
+  const reply = (v) => ({ ok: true, status: 200, text: async () => (typeof v === 'string' ? v : JSON.stringify(v)) });
+  const fail = (url) => {
+    if (url.pathname.startsWith('/inventory/')) return reply(inv);
+    if (url.pathname.startsWith('/auction/')) return reply({ success: 1, goo_value: '100' });
+    if (url.searchParams.get('q') === 'Search') return reply({ data: { total_count: 4, results: Object.entries(items).map(([strHash, [c]]) => ({ strHash, strMinSellSubtotal: `R$${(c / 100).toFixed(2)}` })) } });
+    if (url.pathname === '/market/multisell' && url.searchParams.getAll('items[]').length > 1) return reply(`<table>${Object.entries(items).filter(([, x]) => x[1]).map(([h, x]) => `<tr><td><a class="market_listing_item_name_link" href="https://steamcommunity.com/market/listings/753/${h}">x</a><input class="market_multi_price_paid" value="R$ ${(x[1] / 100).toFixed(2)}"></td></tr>`).join('')}</table>`);
+    return null;
+  };
+  const a = await app({ fail, book: { '753-Sack of Gems': 360, '62-Bom': 172, '63-Calado': 174 }, noBids: ['63-Calado'], saved: { sbc_tab: 'gems' }, ready: false });
+  a.click('[data-act=gems]');
+  await a.until(() => /Comparar de novo/.test(a.text()));
+  const books = a.calls.filter((u) => u.includes('orderbook')).map((u) => JSON.parse(new URL(u).searchParams.get('qp'))[1]);
+  assert.deepEqual(books.sort(), ['62-Bom', '63-Calado', '753-Sack of Gems']);
+  const line = (name) => [...a.d.querySelectorAll('.sbc-gems tr')].find((r) => r.textContent.includes(name)).textContent;
+  assert.match(line('Sem'), /sem comprador/);
+  assert.match(line('Baixo'), /menos que as gemas/);
+  assert.match(a.text(), /Valem mais vendendo agora: 1 item/);
+  assert.match(a.text(), /Podem valer mais anunciando: 3 itens/);
+});
+
 test('aba Gemas: inventário que não abre mostra o erro e deixa tentar de novo', async () => {
   const a = await app({ inventory: null, saved: { sbc_tab: 'gems' }, ready: false });
   a.click('[data-act=gems]');
