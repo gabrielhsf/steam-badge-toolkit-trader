@@ -4,6 +4,9 @@
 
 What changed for people using the script, newest version first. Versions up to 5.18.2 came out on December 22, 2026.
 
+## 5.22.2
+- Fixed: on the **Gems** tab, the lowest price ran past the edge of its column.
+
 ## 5.22.1
 - **Gems** tab: below what you receive you now see what the buyer pays, with an explanation of Steam's minimum fee.
 

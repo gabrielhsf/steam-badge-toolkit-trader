@@ -1150,7 +1150,7 @@ test('aba Gemas: compara, guarda as gemas por jogo e não envia nada', async () 
   assert.match(a.text(), /Você tem 1\.061 gemas soltas/);
   assert.match(a.text(), /Saco de 1\.000 gemas: o comprador paga R\$ 3,58 e você recebe R\$ 3,1\d, lido às \d\d:\d\d/);
   assert.match(a.text(), /preço R\$ 0,37/);
-  assert.match(a.text(), /preço mínimo R\$ 0,18/);
+  assert.match(a.text(), /mínimo R\$ 0,18/);
   assert.match(a.text(), /cada uma custa pelo menos R\$ 0,06 por item/);
   const goos = a.calls.filter((u) => u.includes('goovalue')).length;
   assert.equal(goos, 3, 'uma consulta por jogo');

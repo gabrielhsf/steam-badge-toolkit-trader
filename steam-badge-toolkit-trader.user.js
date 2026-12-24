@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.22.1
+// @version      5.22.2
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.22.1';
+  const VERSION = '5.22.2';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -1786,7 +1786,7 @@
     #sbc_panel .sbc-summary th:first-child{width:50%}
     #sbc_panel .sbc-summary th:nth-child(2){width:12%}
     #sbc_panel .sbc-summary .sbc-pick th:first-child{width:34px}
-    #sbc_panel .sbc-summary .sbc-pick th:nth-child(2){width:36%}
+    #sbc_panel .sbc-summary .sbc-pick th:nth-child(2){width:32%}
     #sbc_panel .sbc-summary .sbc-pick th:nth-child(3){width:16%}
     #sbc_panel .sbc-pick td input[type=number]{width:52px;font-size:13px}
     #sbc_panel .sbc-filters{padding-top:0}
@@ -2887,7 +2887,7 @@
         ['now', L('Valem mais vendendo agora', 'Worth more selling now'), L('Nenhum item tem comprador pagando mais que as gemas.', 'No item has a buyer paying more than the gems.')],
         ['later', L('Podem valer mais anunciando', 'May be worth more if listed'), L('Nenhum item nesta situação.', 'No items here.')],
       ];
-      const pays = (cents, lowest) => `<div class="sbc-muted">${lowest ? L('preço mínimo', 'lowest price') : L('preço', 'price')} ${money(cents)}</div>`;
+      const pays = (cents, lowest) => `<div class="sbc-muted">${lowest ? L('mínimo', 'lowest') : L('preço', 'price')} ${money(cents)}</div>`;
       const table = ([key, title, empty]) => {
         const list = of(key);
         if (!list.length) return `<h3>${title}</h3><p class="sbc-muted">${empty}</p>`;

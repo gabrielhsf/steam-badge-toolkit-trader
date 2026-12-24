@@ -4,6 +4,9 @@
 
 O que mudou para quem usa o script, da versão mais nova para a mais antiga. As versões até a 5.18.2 saíram em 22/12/2026.
 
+## 5.22.2
+- Corrigido: na aba **Gemas**, o preço mínimo passava da borda da coluna.
+
 ## 5.22.1
 - Aba **Gemas:** embaixo do que você recebe aparece quanto o comprador paga, com a explicação da taxa mínima da Steam.
 
