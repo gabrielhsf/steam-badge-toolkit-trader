@@ -4,6 +4,9 @@
 
 What changed for people using the script, newest version first. Versions up to 5.18.2 came out on December 22, 2026.
 
+## 5.22.1
+- **Gems** tab: below what you receive you now see what the buyer pays, with an explanation of Steam's minimum fee.
+
 ## 5.22.0
 - **Gems** tab: filters to see only backgrounds, only emoticons and only duplicates, keeping one copy of each.
 - Check the items you want, one by one or the whole group, to **sell** or **turn into gems**. Converting only starts after you check the list and confirm.

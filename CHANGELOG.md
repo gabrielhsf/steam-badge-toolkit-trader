@@ -4,6 +4,9 @@
 
 O que mudou para quem usa o script, da versão mais nova para a mais antiga. As versões até a 5.18.2 saíram em 22/12/2026.
 
+## 5.22.1
+- Aba **Gemas:** embaixo do que você recebe aparece quanto o comprador paga, com a explicação da taxa mínima da Steam.
+
 ## 5.22.0
 - Aba **Gemas:** filtros para ver só fundos, só emoticons e só os repetidos, guardando uma cópia de cada.
 - Marque os itens que quiser, um a um ou o grupo inteiro, para **vender** ou **transformar em gemas**. A conversão só começa depois de você conferir a lista e confirmar.

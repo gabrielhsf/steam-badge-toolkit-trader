@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Steam Badge Toolkit Trader
 // @namespace    https://github.com/gabrielhsf/steam-badge-toolkit-trader
-// @version      5.22.0
+// @version      5.22.1
 // @description  Mostra os sets prontos, calcula o próximo nível e prepara trocas com bots, compras das cartas que faltam e vendas das que sobram
 // @description:en  Shows complete sets, works out your next level and prepares bot trades, purchases of missing cards and sales of leftover ones
 // @author       gabrielhsf
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '5.22.0';
+  const VERSION = '5.22.1';
   const INSTALL_URL = 'https://raw.githubusercontent.com/gabrielhsf/steam-badge-toolkit-trader/main/steam-badge-toolkit-trader.user.js';
   const LANG_KEY = 'sbc_lang';
 
@@ -2887,6 +2887,7 @@
         ['now', L('Valem mais vendendo agora', 'Worth more selling now'), L('Nenhum item tem comprador pagando mais que as gemas.', 'No item has a buyer paying more than the gems.')],
         ['later', L('Podem valer mais anunciando', 'May be worth more if listed'), L('Nenhum item nesta situação.', 'No items here.')],
       ];
+      const pays = (cents, lowest) => `<div class="sbc-muted">${lowest ? L('preço mínimo', 'lowest price') : L('preço', 'price')} ${money(cents)}</div>`;
       const table = ([key, title, empty]) => {
         const list = of(key);
         if (!list.length) return `<h3>${title}</h3><p class="sbc-muted">${empty}</p>`;
@@ -2904,8 +2905,8 @@
             <td><a href="https://steamcommunity.com/my/inventory/#753_6_${escapeHtml(x.assetid)}" target="_blank">${escapeHtml(x.name)}</a><div class="sbc-muted">${escapeHtml(x.game)}, ${x.kind === 'background' ? L('fundo', 'background') : L('emoticon', 'emoticon')}</div></td>
             <td>${x.max > 1 ? `<input type="number" data-gemqty="${escapeHtml(x.key)}" min="1" max="${x.max}" value="${x.take}" aria-label="${L('Quantidade', 'Quantity')}: ${escapeHtml(x.name)}" ${off}> ${L('de', 'of')} ${x.max}` : x.qty}</td>
             <td class="sbc-num">${cash(x.gems)}<div class="sbc-muted">${gemCount(x.goo)}</div></td>
-            <td class="sbc-num">${!x.marketable ? L('não pode ser vendido', 'cannot be sold') : x.now ? cash(x.now) : (x.checked ? !x.bid : x.stuck) ? L('sem comprador', 'no buyer') : L('menos que as gemas', 'less than the gems')}</td>
-            <td class="sbc-num">${!x.marketable ? '' : x.later ? cash(x.later) : L('sem anúncio', 'no listing')}${x.marketable && x.stuck ? `<div class="sbc-muted">${L('no preço mínimo', 'at the lowest price')}</div>` : ''}</td></tr>`).join('')}</table>
+            <td class="sbc-num">${!x.marketable ? L('não pode ser vendido', 'cannot be sold') : x.now ? `${cash(x.now)}${pays(x.bid)}` : (x.checked ? !x.bid : x.stuck) ? L('sem comprador', 'no buyer') : L('menos que as gemas', 'less than the gems')}</td>
+            <td class="sbc-num">${!x.marketable ? '' : x.later ? `${cash(x.later)}${pays(x.sell, x.stuck)}` : L('sem anúncio', 'no listing')}</td></tr>`).join('')}</table>
           <div class="sbc-foot">${list.length > SHORT_LIST ? `<button class="sbc-link" data-list="${id}">${all ? L('ver menos', 'show less') : L(`ver todos (${list.length})`, `show all (${list.length})`)}</button>` : ''}
             <span class="sbc-side">${n ? `${plural(n)}, ${cash(value)}` : L('Marque os itens que quiser', 'Check the items you want')}</span>
             <button ${n ? 'class="sbc-calc"' : 'disabled'} data-act="${key === 'gems' ? 'grind' : `sell-${key}`}" ${off}>${label}</button></div>`;
@@ -2930,7 +2931,7 @@
           ${st.gemSpare ? `<span class="sbc-muted">${L('Uma cópia de cada fica guardada e não entra na lista.', 'One copy of each is kept and is not on the list.')}</span>` : ''}</div>` : ''}
         <div class="sbc-result">${st.error ? `<p class="sbc-warn">${escapeHtml(st.error)}</p>` : ''}${st.gemNote ? `<p><b>${escapeHtml(st.gemNote)}</b></p>` : ''}${g && !g.list.length && !g.unread && !st.gemNote ? `<p>${L('Não há fundos nem emoticons que possam virar gemas no seu inventário.', 'There are no backgrounds or emoticons in your inventory that can become gems.')}</p>` : ''}${g?.unread ? `<p class="sbc-warn">${L(`Ficaram ${g.unread} item(ns) sem comparar. Clique em "Comparar de novo" para completar.`, `${g.unread} item(s) were not compared. Click "Compare again" to finish.`)}</p>` : ''}
           ${!g?.list.length ? '' : st.grind ? grindHtml() : selling ? sellHtml() : `<div class="sbc-summary sbc-gems">${groups.map(table).join('')}
-            <p class="sbc-muted">${L('Valores já sem as taxas. As gemas só podem ser vendidas em sacos de 1.000.', 'Amounts already exclude fees. Gems can only be sold in sacks of 1,000.')}</p></div>`}</div>`;
+            <p class="sbc-muted">${L(`O valor de cima é o que você recebe, já sem as taxas, e o preço embaixo é o que o comprador paga. As taxas são duas, a da Steam e a do jogo, e cada uma custa pelo menos ${money(st.fees.min)} por item: por isso elas pesam mais no que é barato. As gemas só podem ser vendidas em sacos de 1.000.`, `The amount on top is what you receive, with fees already taken out, and the price below is what the buyer pays. There are two fees, Steam's and the game's, and each costs at least ${money(st.fees.min)} per item, so they weigh more on cheap items. Gems can only be sold in sacks of 1,000.`)}</p></div>`}</div>`;
     }
 
     // `items` vem da aba Gemas, já escolhido; sem ele, são as cartas do grupo.
@@ -3799,7 +3800,7 @@
     note.style.cssText = 'background:#16202d;border:1px solid #588a18;color:#c6d4df;padding:12px 16px;margin:12px 0;font-size:13px';
     note.textContent = !result
       ? L('Os valores escolhidos venceram, e os preços abaixo são os sugeridos pela Steam. Volte ao painel de insígnias e abra a venda de novo.', 'The chosen prices expired, and the prices below are the ones Steam suggests. Go back to the badges panel and open the sale again.')
-      : L(`Preços preenchidos em ${result.filled} de ${result.total} cartas. Confira quantidades, preços e o total que você recebe antes de confirmar.`, `Prices filled in for ${result.filled} of ${result.total} cards. Check quantities, prices and the total you receive before you confirm.`);
+      : L(`Preços preenchidos em ${result.filled} de ${result.total} itens. Confira quantidades, preços e o total que você recebe antes de confirmar.`, `Prices filled in for ${result.filled} of ${result.total} items. Check quantities, prices and the total you receive before you confirm.`);
     (first.closest('table, form') || first.parentElement).before(note);
     for (let i = 0; result && i < 10; i++) {
       await sleep(500);
